@@ -624,13 +624,15 @@ export class Player {
     }
 
     if (this.isFlying || this.gamemode === 'spectator') {
-      const flySpeed = this.isSprinting ? 0.36 : 0.18;
-      this.vx = this.vx * 0.6 + wishX * flySpeed;
-      this.vz = this.vz * 0.6 + wishZ * flySpeed;
+      const flightDrag = 0.91;
+      const targetFlightSpeed = this.isSprinting ? 21.6 : 10.92;
+      const flyAcceleration = (targetFlightSpeed / 20) * (1 - flightDrag);
+      this.vx = this.vx * flightDrag + wishX * flyAcceleration;
+      this.vz = this.vz * flightDrag + wishZ * flyAcceleration;
       let flyY = 0;
-      if (input.jump) flyY += flySpeed * 0.9;
-      if (input.sneak) flyY -= flySpeed * 0.9;
-      this.vy = this.vy * 0.6 + flyY;
+      if (input.jump) flyY += flyAcceleration;
+      if (input.sneak) flyY -= flyAcceleration;
+      this.vy = this.vy * flightDrag + flyY;
       this.fallDistance = 0;
       this.moveWithCollision(world, this.vx, this.vy, this.vz);
       if (this.onGround && !input.jump && this.gamemode === 'creative') {

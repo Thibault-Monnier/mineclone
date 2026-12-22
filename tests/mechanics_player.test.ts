@@ -139,6 +139,42 @@ describe('Block Mechanics, Redstone, Fluids, Portals & Player', () => {
     expect(distanceAfterEightTicks(true)).toBeGreaterThan(distanceAfterEightTicks(false) * 1.1);
   });
 
+  it('matches Minecraft creative flight speed and momentum retention', () => {
+    const world = { getBlock: () => BlockId.Air, getMeta: () => 0 };
+    const flightSpeed = (sprint: boolean) => {
+      const player = new Player();
+      player.x = player.prevX = 0.5;
+      player.y = player.prevY = 64;
+      player.z = player.prevZ = 0.5;
+      player.gamemode = 'creative';
+      player.isFlying = true;
+
+      for (let i = 0; i < 100; i++) {
+        player.tick(world, { forward: 1, strafe: 0, jump: false, sneak: false, sprint });
+      }
+
+      return Math.hypot(player.vx, player.vz) * 20;
+    };
+
+    expect(flightSpeed(false)).toBeCloseTo(10.92, 0);
+    expect(flightSpeed(true)).toBeCloseTo(21.6, 0);
+
+    const player = new Player();
+    player.gamemode = 'creative';
+    player.isFlying = true;
+    player.vx = 1;
+    player.tick(world, { forward: 0, strafe: 0, jump: false, sneak: false, sprint: false });
+    expect(player.vx).toBeCloseTo(0.91);
+
+    const ascending = new Player();
+    ascending.gamemode = 'creative';
+    ascending.isFlying = true;
+    for (let i = 0; i < 100; i++) {
+      ascending.tick(world, { forward: 0, strafe: 0, jump: true, sneak: false, sprint: false });
+    }
+    expect(ascending.vy * 20).toBeCloseTo(10.92, 0);
+  });
+
   it('starts sprint-swimming underwater and moves faster than a normal swim', () => {
     const makePlayer = () => {
       const player = new Player();
