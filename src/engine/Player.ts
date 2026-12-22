@@ -108,6 +108,7 @@ export class Player {
   hurtTimer = 0;
   invulnTimer = 0;
   private jumpCooldownTicks = 0;
+  private flightToggleTicks = 0;
   private lastDamageAmount = 0;
   fireTicks = 0;
   regenTimer = 0;
@@ -133,6 +134,17 @@ export class Player {
 
   getEyeHeight(): number {
     return this.isSwimming ? 0.4 : this.isSneaking ? Player.SNEAK_EYE_HEIGHT : Player.EYE_HEIGHT;
+  }
+
+  handleJumpKeyPress(): void {
+    if (this.gamemode !== 'creative') return;
+    if (this.flightToggleTicks > 0) {
+      this.flightToggleTicks = 0;
+      this.isFlying = !this.isFlying;
+      if (this.isFlying && this.onGround) this.jumpFromGround();
+    } else {
+      this.flightToggleTicks = 7;
+    }
   }
 
   getAABB(px = this.x, py = this.y, pz = this.z): AABB {
@@ -400,6 +412,18 @@ export class Player {
     }
   }
 
+  private jumpFromGround(): void {
+    this.vy = Math.max(this.vy, 0.42);
+    this.onGround = false;
+    if (this.isSprinting) {
+      this.vx -= Math.sin(this.yaw) * 0.2;
+      this.vz -= Math.cos(this.yaw) * 0.2;
+      this.addExhaustion(0.2);
+    } else {
+      this.addExhaustion(0.05);
+    }
+  }
+
   private moveWithCollision(world: PhysicsWorldView, dx: number, dy: number, dz: number): void {
     if (this.gamemode === 'spectator') {
       this.x += dx;
@@ -556,6 +580,7 @@ export class Player {
     this.prevZ = this.z;
 
     if (this.jumpCooldownTicks > 0) this.jumpCooldownTicks--;
+    if (this.flightToggleTicks > 0) this.flightToggleTicks--;
     if (!input.jump) this.jumpCooldownTicks = 0;
 
     if (this.invulnTimer > 0) {
@@ -603,6 +628,8 @@ export class Player {
       input.sprint &&
       input.forward > 0 &&
       !this.isSneaking &&
+      this.bowChargeTicks === 0 &&
+      this.eatTicks === 0 &&
       (this.gamemode !== 'survival' || this.hunger > 6) &&
       !this.inLava;
     const ordinaryEyeBlock = world.getBlock(
@@ -618,71 +645,104 @@ export class Player {
     this.eyesInWater = eyeBlock === BlockId.Water;
     this.eyesInLava = eyeBlock === BlockId.Lava;
 
+    // Apply the 26.3 client input friction and square-movement correction before rotation.
+    let moveForward = input.forward;
+    let moveStrafe = input.strafe;
+    const rawInputLength = Math.hypot(moveForward, moveStrafe);
+    if (rawInputLength > 1) {
+      moveForward /= rawInputLength;
+      moveStrafe /= rawInputLength;
+    }
+    if (rawInputLength > 0) {
+      let inputScale = 0.98;
+      if (this.bowChargeTicks > 0 || this.eatTicks > 0) inputScale *= 0.2;
+      if (this.isSneaking) inputScale *= 0.3;
+      moveForward *= inputScale;
+      moveStrafe *= inputScale;
+
+      const modifiedInputLength = Math.hypot(moveForward, moveStrafe);
+      const directionForward = Math.abs(moveForward / modifiedInputLength);
+      const directionStrafe = Math.abs(moveStrafe / modifiedInputLength);
+      const tangent = Math.min(directionForward, directionStrafe) / Math.max(directionForward, directionStrafe);
+      const squareMovementFactor = Math.sqrt(1 + tangent * tangent);
+      const correctedLength = Math.min(modifiedInputLength * squareMovementFactor, 1);
+      moveForward = (moveForward / modifiedInputLength) * correctedLength;
+      moveStrafe = (moveStrafe / modifiedInputLength) * correctedLength;
+    }
+
     // Movement vector in horizontal plane
     const fwdX = -Math.sin(this.yaw);
     const fwdZ = -Math.cos(this.yaw);
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
 
-    let wishX = fwdX * input.forward + rightX * input.strafe;
-    let wishZ = fwdZ * input.forward + rightZ * input.strafe;
-    const wishLen = Math.hypot(wishX, wishZ);
-    if (wishLen > 1) {
-      wishX /= wishLen;
-      wishZ /= wishLen;
-    }
+    const wishX = fwdX * moveForward + rightX * moveStrafe;
+    const wishZ = fwdZ * moveForward + rightZ * moveStrafe;
 
     if (this.isFlying || this.gamemode === 'spectator') {
-      const flightDrag = 0.91;
-      const targetFlightSpeed = this.isSprinting ? 21.6 : 10.92;
-      const flyAcceleration = (targetFlightSpeed / 20) * (1 - flightDrag);
-      this.vx = this.vx * flightDrag + wishX * flyAcceleration;
-      this.vz = this.vz * flightDrag + wishZ * flyAcceleration;
-      let flyY = 0;
-      if (input.jump) flyY += flyAcceleration;
-      if (input.sneak) flyY -= flyAcceleration;
-      this.vy = this.vy * flightDrag + flyY;
+      const flyingSpeed = this.isSprinting ? 0.1 : 0.05;
+      this.vx += wishX * flyingSpeed;
+      this.vz += wishZ * flyingSpeed;
+      this.vy += (Number(input.jump) - Number(input.sneak)) * 0.15;
+      const originalMovementY = this.vy;
       this.fallDistance = 0;
       this.moveWithCollision(world, this.vx, this.vy, this.vz);
-      if (this.onGround && !input.jump && this.gamemode === 'creative') {
-        this.isFlying = false;
-      }
+      this.vx *= 0.91;
+      this.vz *= 0.91;
+      this.vy = originalMovementY * 0.6;
+      if (this.onGround && this.gamemode === 'creative') this.isFlying = false;
     } else if (this.inWater || this.inLava) {
-      const accel = this.inLava ? 0.02 : this.isSwimming ? 0.048975 : 0.0275;
-      const pitch = this.isSwimming ? this.pitch : 0;
-      this.vx += wishX * accel * Math.cos(pitch);
-      this.vz += wishZ * accel * Math.cos(pitch);
+      if (input.jump) this.vy += 0.04;
+      else if (this.inWater && input.sneak) this.vy -= 0.04;
+
+      if (this.inWater && this.isSwimming) {
+        const lookAngleY = Math.sin(this.pitch);
+        const bodyInWater = world.getBlock(Math.floor(this.x), Math.floor(this.y + 0.9), Math.floor(this.z)) === BlockId.Water;
+        if (lookAngleY <= 0 || input.jump || bodyInWater) {
+          const multiplier = lookAngleY < -0.2 ? 0.085 : 0.06;
+          this.vy += (lookAngleY - this.vy) * multiplier;
+        }
+      }
+
+      this.vx += wishX * 0.02;
+      this.vz += wishZ * 0.02;
       if (this.onLadder) {
         this.vy = input.jump ? 0.2 : input.forward !== 0 || input.strafe !== 0 ? 0.15 : input.sneak ? 0 : -0.02;
         this.fallDistance = 0;
-      } else if (input.jump) {
-        this.vy = Math.max(this.vy, !this.eyesInWater ? 0.3 : 0.04);
-      } else if (input.sneak) this.vy -= 0.04;
-      else this.vy += this.isSwimming ? input.forward * Math.sin(pitch) * accel : -0.02;
+      }
       if (this.inWater) this.applyFluidCurrent(world, BlockId.Water);
       if (this.inLava) this.applyFluidCurrent(world, BlockId.Lava);
-      const drag = this.inLava ? 0.5 : 0.8;
-      this.vx *= drag;
-      this.vy *= drag;
-      this.vz *= drag;
-      if (this.inLava) this.fallDistance *= 0.5;
-      else this.fallDistance = 0;
       this.moveWithCollision(world, this.vx, this.vy, this.vz);
+      if (this.inLava && !this.inWater) {
+        this.vx *= 0.5;
+        this.vy *= this.eyesInLava ? 0.5 : 0.8;
+        this.vz *= 0.5;
+        if (!this.eyesInLava && !this.isSprinting) this.vy -= 0.005;
+        this.vy -= 0.02;
+        this.fallDistance *= 0.5;
+      } else {
+        const waterSlowDown = this.isSprinting ? 0.9 : 0.8;
+        this.vx *= waterSlowDown;
+        this.vy *= 0.8;
+        this.vz *= waterSlowDown;
+        if (!this.isSprinting) this.vy -= 0.005;
+        this.fallDistance = 0;
+      }
     } else {
       // Standard Minecraft ground / air physics (blocks/tick)
       const inCobweb = feetBlock === BlockId.Cobweb || bodyBlock === BlockId.Cobweb;
       const underBlock = world.getBlock(Math.floor(this.x), Math.floor(this.y - 0.2), Math.floor(this.z));
       const onSoulSand =
         this.onGround && (feetBlock === BlockId.SoulSand || underBlock === BlockId.SoulSand);
-      const baseAccel = this.onGround ? 0.098 : 0.02;
-      const speedMult = (this.isSneaking ? 0.3 : this.isSprinting ? 1.3 : 1.0) * (onSoulSand ? 0.4 : 1.0);
-      const bowSlow = this.bowChargeTicks > 0 || this.eatTicks > 0 ? 0.35 : 1.0;
       const iceSlip =
         this.onGround &&
         (underBlock === BlockId.Ice || underBlock === BlockId.PackedIce);
-      const slipperiness = this.onGround ? (iceSlip ? 0.98 : 0.6) : 0.91;
-
-      const accel = baseAccel * speedMult * bowSlow * (this.onGround ? 0.216 / (slipperiness * slipperiness * slipperiness) : 1);
+      const slipperiness = this.onGround ? (iceSlip ? 0.98 : 0.6) : 1;
+      const baseAccel = this.onGround
+        ? 0.1 * (slipperiness > 0.6 ? 0.216 / (slipperiness * slipperiness * slipperiness) : 1)
+        : this.isSprinting ? 0.026 : 0.02;
+      const sprintMultiplier = this.onGround && this.isSprinting ? 1.3 : 1;
+      const accel = baseAccel * sprintMultiplier * (onSoulSand ? 0.4 : 1);
       this.vx += wishX * accel;
       this.vz += wishZ * accel;
 
@@ -696,16 +756,8 @@ export class Player {
         this.fallDistance = 0;
       } else {
         if (input.jump && this.onGround && this.jumpCooldownTicks === 0) {
-          this.vy = 0.42;
           this.jumpCooldownTicks = 10;
-          this.onGround = false;
-          if (this.isSprinting) {
-            this.vx -= Math.sin(this.yaw) * 0.2;
-            this.vz -= Math.cos(this.yaw) * 0.2;
-            this.addExhaustion(0.2);
-          } else {
-            this.addExhaustion(0.05);
-          }
+          this.jumpFromGround();
         }
       }
 
@@ -929,6 +981,7 @@ export class Player {
     this.vx = this.vy = this.vz = 0;
     this.onGround = false;
     this.jumpCooldownTicks = 0;
+    this.flightToggleTicks = 0;
     this.isSprinting = false;
     this.isSneaking = false;
     this.isSwimming = false;

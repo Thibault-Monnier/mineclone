@@ -108,8 +108,7 @@ export class Game {
   private keys = new Set<string>();
   private mouseLeft = false;
   private mouseRight = false;
-  private lastSpaceTap = 0;
-  private lastWTap = 0;
+  private forwardTapTicks = 0;
   private sprintLatch = false;
   private f3Pressed = false;
   private f3ComboUsed = false;
@@ -198,8 +197,7 @@ export class Game {
     this.keys.clear();
     this.mouseLeft = false;
     this.mouseRight = false;
-    this.lastSpaceTap = 0;
-    this.lastWTap = 0;
+    this.forwardTapTicks = 0;
     this.sprintLatch = false;
     this.f3Pressed = false;
     this.f3ComboUsed = false;
@@ -362,7 +360,7 @@ export class Game {
       inventory: new Array(36).fill(null),
       armor: new Array(4).fill(null),
     });
-    this.player.isFlying = gamemode === 'creative';
+    this.player.isFlying = false;
     this.setupPlayerCallbacks();
 
     // Helpful starter loadout in Creative (or modest starter kit? In real survival you start empty-handed, in creative let's pre-fill hotbar with iconic blocks & tools!)
@@ -543,6 +541,8 @@ export class Game {
     this.keys.clear();
     this.mouseLeft = false;
     this.mouseRight = false;
+    this.forwardTapTicks = 0;
+    this.sprintLatch = false;
     this.repeatRightClickPlacement = false;
     this.miningPos = null;
     this.miningProgress = 0;
@@ -748,21 +748,13 @@ export class Game {
         return;
       }
 
-      if (!e.repeat) {
+      if (!e.repeat && this.ui.mode === 'playing') {
         if (e.code === 'Space' && this.player.gamemode === 'creative') {
-          const now = performance.now();
-          if (now - this.lastSpaceTap < 280) {
-            this.player.isFlying = !this.player.isFlying;
-            this.player.vy = 0;
-          }
-          this.lastSpaceTap = now;
+          this.player.handleJumpKeyPress();
         }
         if (e.code === 'KeyW') {
-          const now = performance.now();
-          if (this.lastWTap > 0 && now - this.lastWTap < 350) {
-            this.sprintLatch = true;
-          }
-          this.lastWTap = now;
+          if (this.forwardTapTicks > 0) this.sprintLatch = true;
+          this.forwardTapTicks = 7;
         }
       }
 
@@ -1475,7 +1467,7 @@ export class Game {
         const arg = (parts[1] ?? '').toLowerCase();
         if (arg === 'creative' || arg === 'c' || arg === '1') {
           this.player.gamemode = 'creative';
-          this.player.isFlying = true;
+          this.player.isFlying = false;
           this.ui.addChatMessage('Set own game mode to Creative Mode');
         } else if (arg === 'survival' || arg === 's' || arg === '0') {
           this.player.gamemode = 'survival';
@@ -1627,6 +1619,7 @@ export class Game {
       return;
     }
 
+    if (this.forwardTapTicks > 0) this.forwardTapTicks--;
     this.tpsCounter++;
     if (this.placeCooldown > 0) this.placeCooldown--;
     if (this.attackCooldown > 0) this.attackCooldown--;

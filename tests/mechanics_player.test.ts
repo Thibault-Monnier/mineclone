@@ -181,7 +181,32 @@ describe('Block Mechanics, Redstone, Fluids, Portals & Player', () => {
     expect(distanceAfterEightTicks(true)).toBeGreaterThan(distanceAfterEightTicks(false) * 1.1);
   });
 
-  it('matches Minecraft creative flight speed and momentum retention', () => {
+  it('uses Minecraft input friction and square movement for diagonal input', () => {
+    const speed = (forward: number, strafe: number) => {
+      const player = new Player();
+      player.x = player.prevX = 0.5;
+      player.y = player.prevY = 64;
+      player.z = player.prevZ = 0.5;
+      player.onGround = true;
+      const world = {
+        getBlock: (_x: number, y: number) => y < 64 ? BlockId.Stone : BlockId.Air,
+        getMeta: () => 0,
+      };
+
+      for (let i = 0; i < 40; i++) {
+        player.tick(world, { forward, strafe, jump: false, sneak: false, sprint: false });
+      }
+
+      return Math.hypot(player.x - player.prevX, player.z - player.prevZ) * 20;
+    };
+
+    const straightSpeed = speed(1, 0);
+    const diagonalSpeed = speed(1, 1);
+    expect(straightSpeed).toBeCloseTo(4.317, 2);
+    expect(diagonalSpeed / straightSpeed).toBeCloseTo(1 / 0.98, 2);
+  });
+
+  it('matches Minecraft creative flight speed, vertical input, and momentum retention', () => {
     const world = { getBlock: () => BlockId.Air, getMeta: () => 0 };
     const flightSpeed = (sprint: boolean) => {
       const player = new Player();
@@ -198,23 +223,52 @@ describe('Block Mechanics, Redstone, Fluids, Portals & Player', () => {
       return Math.hypot(player.vx, player.vz) * 20;
     };
 
-    expect(flightSpeed(false)).toBeCloseTo(10.92, 0);
-    expect(flightSpeed(true)).toBeCloseTo(21.6, 0);
+    expect(flightSpeed(false)).toBeCloseTo((0.05 * 0.98 * 0.91 * 20) / (1 - 0.91), 2);
+    expect(flightSpeed(true)).toBeCloseTo((0.1 * 0.98 * 0.91 * 20) / (1 - 0.91), 2);
 
     const player = new Player();
     player.gamemode = 'creative';
     player.isFlying = true;
-    player.vx = 1;
+    player.vy = 1;
     player.tick(world, { forward: 0, strafe: 0, jump: false, sneak: false, sprint: false });
-    expect(player.vx).toBeCloseTo(0.91);
+    expect(player.vy).toBeCloseTo(0.6);
 
     const ascending = new Player();
     ascending.gamemode = 'creative';
     ascending.isFlying = true;
+    ascending.y = ascending.prevY = 64;
     for (let i = 0; i < 100; i++) {
       ascending.tick(world, { forward: 0, strafe: 0, jump: true, sneak: false, sprint: false });
     }
-    expect(ascending.vy * 20).toBeCloseTo(10.92, 0);
+    expect((ascending.y - ascending.prevY) * 20).toBeCloseTo(7.5, 1);
+  });
+
+  it('toggles creative flight only on a second jump within seven ticks', () => {
+    const player = new Player();
+    player.gamemode = 'creative';
+    player.x = player.prevX = 0.5;
+    player.y = player.prevY = 64;
+    player.z = player.prevZ = 0.5;
+    player.onGround = true;
+    const world = {
+      getBlock: (_x: number, y: number) => y < 64 ? BlockId.Stone : BlockId.Air,
+      getMeta: () => 0,
+    };
+    const idleInput = { forward: 0, strafe: 0, jump: false, sneak: false, sprint: false };
+
+    player.handleJumpKeyPress();
+    for (let i = 0; i < 6; i++) player.tick(world, idleInput);
+    player.handleJumpKeyPress();
+
+    expect(player.isFlying).toBe(true);
+    expect(player.vy).toBeGreaterThanOrEqual(0.42);
+
+    const tooLate = new Player();
+    tooLate.gamemode = 'creative';
+    tooLate.handleJumpKeyPress();
+    for (let i = 0; i < 7; i++) tooLate.tick(world, idleInput);
+    tooLate.handleJumpKeyPress();
+    expect(tooLate.isFlying).toBe(false);
   });
 
   it('starts sprint-swimming underwater and moves faster than a normal swim', () => {
@@ -231,7 +285,7 @@ describe('Block Mechanics, Redstone, Fluids, Portals & Player', () => {
     };
     const swim = (sprint: boolean) => {
       const { player, world } = makePlayer();
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 100; i++) {
         player.tick(world, { forward: 1, strafe: 0, jump: false, sneak: false, sprint });
       }
       return { speed: Math.hypot(player.x - player.prevX, player.z - player.prevZ) * 20, player };
@@ -243,8 +297,8 @@ describe('Block Mechanics, Redstone, Fluids, Portals & Player', () => {
     expect(sprintSwim.player.isSprinting).toBe(true);
     expect(sprintSwim.player.getAABB().maxY - sprintSwim.player.y).toBeCloseTo(0.6);
     expect(sprintSwim.player.getEyeHeight()).toBeCloseTo(0.4);
-    expect(normalSwim.speed).toBeCloseTo(2.2, 1);
-    expect(sprintSwim.speed).toBeCloseTo(3.918, 2);
+    expect(normalSwim.speed).toBeCloseTo(1.96, 2);
+    expect(sprintSwim.speed).toBeCloseTo(3.92, 2);
 
     const descending = makePlayer();
     descending.player.tick(descending.world, { forward: 1, strafe: 0, jump: false, sneak: true, sprint: true });
@@ -332,7 +386,7 @@ describe('Block Mechanics, Redstone, Fluids, Portals & Player', () => {
       sneak: false,
       sprint: false,
     });
-    expect(hoppingPlayer.player.y).toBeGreaterThan(64.2);
+    expect(hoppingPlayer.player.y).toBeGreaterThan(64);
   });
 
   it('climbs ladders while moving against them without holding jump', () => {
