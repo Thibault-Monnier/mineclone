@@ -871,10 +871,12 @@ export class UIManager {
       }
     });
 
+    const hasRecipeBook = (this.mode === 'inventory' && player.gamemode !== 'creative') || this.mode === 'crafting_table';
+    const recipeBookIsOpen = hasRecipeBook && this.recipeBookOpen;
     const win = document.createElement('div');
     const isSurvivalInventory = this.mode === 'inventory' && player.gamemode !== 'creative';
     win.className = this.mode === 'inventory'
-      ? `mc-window mc-window--inventory${isSurvivalInventory ? ' mc-window--survival-inventory' : ''}`
+      ? `mc-window mc-window--inventory${isSurvivalInventory ? ' mc-window--survival-inventory' : ''}${isSurvivalInventory && recipeBookIsOpen ? ' mc-window--recipe-book-open' : ''}`
       : 'mc-window';
     backdrop.appendChild(win);
 
@@ -886,8 +888,7 @@ export class UIManager {
     closeButton.addEventListener('click', () => this.actions.onResume());
     win.appendChild(closeButton);
 
-    const hasRecipeBook = (this.mode === 'inventory' && player.gamemode !== 'creative') || this.mode === 'crafting_table';
-    if (hasRecipeBook && this.recipeBookOpen) {
+    if (recipeBookIsOpen) {
       win.appendChild(this.buildRecipeBook(player, this.mode === 'crafting_table' ? 3 : 2));
     }
 
@@ -1134,11 +1135,8 @@ export class UIManager {
     heading.className = 'inventory-storage-heading';
     const mainTitle = document.createElement('div');
     mainTitle.className = 'inventory-storage-title';
-    mainTitle.textContent = 'Backpack';
-    const capacity = document.createElement('span');
-    capacity.className = 'inventory-storage-capacity';
-    capacity.textContent = '27 SLOTS';
-    heading.append(mainTitle, capacity);
+    mainTitle.textContent = 'Inventory';
+    heading.appendChild(mainTitle);
     storage.appendChild(heading);
 
     const tryShift =
@@ -1176,16 +1174,6 @@ export class UIManager {
     const hotbar = document.createElement('section');
     hotbar.className = 'inventory-quickbar';
     hotbar.setAttribute('aria-label', 'Quick access hotbar');
-    const hotbarHeading = document.createElement('div');
-    hotbarHeading.className = 'inventory-storage-heading inventory-quickbar-heading';
-    const hotbarTitle = document.createElement('div');
-    hotbarTitle.className = 'inventory-storage-title';
-    hotbarTitle.textContent = 'Quick access';
-    const hotbarHint = document.createElement('span');
-    hotbarHint.className = 'inventory-storage-capacity';
-    hotbarHint.textContent = '1–9';
-    hotbarHeading.append(hotbarTitle, hotbarHint);
-    hotbar.appendChild(hotbarHeading);
     const hotGrid = document.createElement('div');
     hotGrid.className = 'inv-grid inventory-hotbar-grid';
     hotGrid.style.gridTemplateColumns = 'repeat(9, var(--mc-slot-size))';
@@ -1207,26 +1195,20 @@ export class UIManager {
   private buildSurvivalInventoryUI(parent: HTMLElement, player: Player): void {
     const heading = document.createElement('header');
     heading.className = 'inventory-screen-heading';
-    const headingCopy = document.createElement('div');
-    headingCopy.className = 'inventory-screen-copy';
-    const eyebrow = document.createElement('div');
-    eyebrow.className = 'inventory-eyebrow';
-    eyebrow.textContent = 'SURVIVAL LOADOUT';
-    const title = document.createElement('div');
-    title.className = 'inventory-screen-title';
-    title.textContent = 'Your inventory';
-    const description = document.createElement('div');
-    description.className = 'inventory-screen-description';
-    description.textContent = 'Gear up, organize your supplies, and craft something new.';
-    headingCopy.append(eyebrow, title, description);
-    heading.appendChild(headingCopy);
+    if (this.mode !== 'inventory' || player.gamemode === 'creative') {
+      const title = document.createElement('div');
+      title.className = 'inventory-screen-title';
+      title.textContent = 'Inventory';
+      heading.appendChild(title);
+    }
 
     if (this.mode === 'inventory' && player.gamemode !== 'creative') {
       const recipeToggle = document.createElement('button');
       recipeToggle.className = 'recipe-book-toggle inventory-recipe-toggle';
       recipeToggle.type = 'button';
-      recipeToggle.textContent = this.recipeBookOpen ? 'Hide recipes' : 'Show recipes';
+      recipeToggle.textContent = 'Recipe Book';
       recipeToggle.setAttribute('aria-expanded', String(this.recipeBookOpen));
+      recipeToggle.setAttribute('aria-label', `${this.recipeBookOpen ? 'Hide' : 'Show'} recipe book`);
       recipeToggle.addEventListener('click', () => {
         this.actions.onClickSound();
         this.recipeBookOpen = !this.recipeBookOpen;
@@ -1240,18 +1222,8 @@ export class UIManager {
     topRow.className = 'survival-inventory-top';
 
     const equipment = document.createElement('section');
-    equipment.className = 'inventory-equipment inventory-card';
+    equipment.className = 'inventory-equipment';
     equipment.setAttribute('aria-label', 'Armor equipment slots');
-    const equipmentTitle = document.createElement('div');
-    equipmentTitle.className = 'inventory-card-heading';
-    const equipmentName = document.createElement('span');
-    equipmentName.className = 'inventory-card-title';
-    equipmentName.textContent = 'Equipment';
-    const equipmentNote = document.createElement('span');
-    equipmentNote.className = 'inventory-card-note';
-    equipmentNote.textContent = 'ARMOR';
-    equipmentTitle.append(equipmentName, equipmentNote);
-    equipment.appendChild(equipmentTitle);
 
     const armorCol = document.createElement('div');
     armorCol.className = 'inv-grid armor-slots';
@@ -1277,16 +1249,10 @@ export class UIManager {
 
     // 2x2 Crafting
     const craftArea = document.createElement('div');
-    craftArea.className = 'inventory-crafting inventory-card';
+    craftArea.className = 'inventory-crafting';
     const craftTitle = document.createElement('div');
-    craftTitle.className = 'inventory-card-heading';
-    const craftName = document.createElement('span');
-    craftName.className = 'inventory-card-title';
-    craftName.textContent = 'Crafting';
-    const craftNote = document.createElement('span');
-    craftNote.className = 'inventory-card-note';
-    craftNote.textContent = '2 × 2';
-    craftTitle.append(craftName, craftNote);
+    craftTitle.className = 'inventory-card-title';
+    craftTitle.textContent = 'Crafting';
     craftArea.appendChild(craftTitle);
     const row = document.createElement('div');
     row.className = 'inventory-crafting-row';
@@ -1335,13 +1301,8 @@ export class UIManager {
 
   private buildPlayerPreview(player: Player): HTMLElement {
     const preview = document.createElement('section');
-    preview.className = 'player-preview inventory-card';
+    preview.className = 'player-preview';
     preview.setAttribute('aria-label', 'Player appearance and equipped armor');
-
-    const title = document.createElement('div');
-    title.className = 'player-preview-title';
-    title.textContent = 'Character';
-    preview.appendChild(title);
 
     const canvas = document.createElement('canvas');
     canvas.className = 'player-preview-skin';
@@ -1356,17 +1317,6 @@ export class UIManager {
     stage.className = 'player-preview-stage';
     stage.appendChild(canvas);
     preview.appendChild(stage);
-
-    const stats = document.createElement('div');
-    stats.className = 'player-preview-stats';
-    const armorLabel = document.createElement('span');
-    armorLabel.className = 'player-preview-armor-label';
-    armorLabel.textContent = 'ARMOR RATING';
-    const armor = document.createElement('span');
-    armor.className = 'player-preview-armor';
-    armor.textContent = String(player.getArmorPoints());
-    stats.append(armorLabel, armor);
-    preview.appendChild(stats);
     return preview;
   }
 
