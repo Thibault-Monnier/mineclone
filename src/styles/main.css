@@ -1784,6 +1784,193 @@ html, body {
   }
 }
 
+/* Survival inventory: vanilla stone panel, grouped equipment, and aligned storage */
+.mc-window--inventory {
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  padding: 18px;
+  border: 3px solid #252525;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 2px, rgba(0, 0, 0, 0.025) 2px 4px),
+    linear-gradient(145deg, #d0d0d0, #b8b8b8);
+  color: #353535;
+  box-shadow: inset 2px 2px 0 #f1f1f1, inset -2px -2px 0 #777, 0 18px 48px rgba(0, 0, 0, 0.7);
+}
+
+.mc-window--inventory .mc-window-title {
+  margin-bottom: 9px;
+  border-bottom-color: #858585;
+  color: #383838;
+  font-size: 13px;
+  text-shadow: 1px 1px 0 #f4f4f4;
+}
+
+.mc-window--inventory .mc-window-hint {
+  max-width: 366px;
+  border-top-color: #8d8d8d;
+  color: #555;
+  overflow-wrap: anywhere;
+}
+
+.mc-window--inventory .mc-window-close {
+  border-color: #454545;
+  background: linear-gradient(180deg, #ddd, #aaa);
+  color: #3a3a3a;
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #777;
+}
+
+.mc-window--inventory .mc-window-close:hover {
+  background: linear-gradient(180deg, #d7897d, #a54f43);
+  color: #fff;
+}
+
+.survival-inventory-top {
+  grid-template-columns: max-content max-content max-content;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 13px;
+  padding: 12px;
+  border: 2px solid #888;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(90, 90, 90, 0.08));
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.55), inset -2px -2px 0 rgba(75, 75, 75, 0.24);
+}
+
+.inventory-equipment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.inventory-section-label {
+  width: 100%;
+  padding: 0 0 4px;
+  border-bottom: 1px solid #898989;
+  color: #424242;
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 1;
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+.player-preview {
+  width: 126px;
+  gap: 5px;
+  padding: 7px 8px 6px;
+  border: 2px solid #505d64;
+  background: linear-gradient(180deg, #b9d1df 0%, #93b3c4 61%, #82966d 62%, #9da778 100%);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.72), inset -1px -1px 0 rgba(40, 50, 44, 0.38), 0 2px 0 rgba(0, 0, 0, 0.15);
+}
+
+.player-preview-title {
+  padding-bottom: 4px;
+  border-bottom-color: rgba(57, 69, 64, 0.32);
+  color: #343a35;
+  font-size: 10px;
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.48);
+}
+
+.player-preview-skin {
+  width: 88px;
+  height: 132px;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 2px 0 rgba(35, 44, 38, 0.28));
+}
+
+.player-preview-armor {
+  color: #3e4937;
+  font-size: 10px;
+  font-weight: bold;
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.48);
+}
+
+.inventory-crafting {
+  min-width: max-content;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.inventory-crafting-row {
+  gap: 8px;
+}
+
+.inventory-crafting-row > div:nth-child(2) {
+  color: #555;
+  font-weight: bold;
+  text-shadow: 1px 1px 0 #fff;
+}
+
+.mc-window--inventory .inv-slot {
+  background: linear-gradient(145deg, #969696, #808080);
+  border: 2px solid #565656;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.2), inset -1px -1px 0 rgba(0, 0, 0, 0.24);
+}
+
+.mc-window--inventory .inv-slot:hover,
+.mc-window--inventory .inv-slot:focus-visible {
+  background: linear-gradient(145deg, #aaa, #929292);
+  filter: brightness(1.05);
+}
+
+.mc-window--inventory .slot-count {
+  color: #fff;
+  text-shadow: 1px 1px 0 #222, -1px -1px 0 #222, 1px -1px 0 #222, -1px 1px 0 #222;
+}
+
+.inventory-storage-grid {
+  width: max-content;
+  column-gap: 3px;
+}
+
+.inventory-hotbar-grid {
+  width: max-content;
+  column-gap: 3px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 2px solid #929292;
+}
+
+@media (max-width: 560px) {
+  .mc-window--inventory {
+    padding: 12px;
+  }
+
+  .survival-inventory-top {
+    grid-template-columns: max-content minmax(76px, max-content) max-content;
+    gap: 7px;
+    padding: 8px;
+  }
+
+  .player-preview {
+    width: clamp(76px, 25vw, 104px);
+    padding: 6px 3px 5px;
+  }
+
+  .player-preview-skin {
+    width: clamp(60px, 19vw, 72px);
+    height: auto;
+  }
+
+  .inventory-crafting-row {
+    gap: 5px;
+  }
+}
+
+@media (max-width: 360px) {
+  :root {
+    --mc-slot-size: clamp(27px, 8.4vw, 30px);
+  }
+
+  .survival-inventory-top {
+    grid-template-columns: max-content minmax(64px, max-content) max-content;
+    gap: 4px;
+    padding: 6px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .title-splash,
   .hud-icons.hud-warning,

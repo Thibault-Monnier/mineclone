@@ -5,6 +5,7 @@ import {
   clampTooltipPosition,
   completeChatCommand,
   getRecipeCraftLimit,
+  getPlayerPreviewGaze,
   getMinecraftFacingDegrees,
   getMinecraftFacingDirection,
   isRecipeShortcutAllowed,
@@ -59,6 +60,14 @@ describe('UI helpers', () => {
     expect(getMinecraftFacingDirection(-Math.PI / 2)).toBe('east');
     expect(getMinecraftFacingDirection(Math.PI)).toBe('south');
     expect(getMinecraftFacingDirection(Math.PI / 2)).toBe('west');
+  });
+
+  it('aims the inventory character at the pointer and clamps gaze at the preview edges', () => {
+    const preview = { left: 10, top: 20, width: 100, height: 80 };
+
+    expect(getPlayerPreviewGaze(60, 60, preview)).toEqual({ x: 0, y: 0 });
+    expect(getPlayerPreviewGaze(10, 20, preview)).toEqual({ x: -1, y: -1 });
+    expect(getPlayerPreviewGaze(130, 120, preview)).toEqual({ x: 1, y: 1 });
   });
 
   it('completes unambiguous command prefixes', () => {

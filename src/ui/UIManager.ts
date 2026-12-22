@@ -67,6 +67,19 @@ export function getMinecraftFacingDirection(yaw: number): 'north' | 'east' | 'so
   return 'west';
 }
 
+export function getPlayerPreviewGaze(
+  clientX: number,
+  clientY: number,
+  rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
+): { x: number; y: number } {
+  const halfWidth = Math.max(1, rect.width / 2);
+  const halfHeight = Math.max(1, rect.height / 2);
+  return {
+    x: Math.max(-1, Math.min(1, (clientX - rect.left - halfWidth) / halfWidth)),
+    y: Math.max(-1, Math.min(1, (clientY - rect.top - halfHeight) / halfHeight)),
+  };
+}
+
 export function completeChatCommand(value: string): string | null {
   if (!value.startsWith('/') || value.slice(1).includes(' ')) return null;
   const prefix = value.slice(1).toLowerCase();
@@ -269,6 +282,8 @@ export class UIManager {
   private mouseY = 0;
   private hoveredItem: ItemStack | null = null;
   private containerPlayer: Player | null = null;
+  private playerPreviewCanvas: HTMLCanvasElement | null = null;
+  private playerPreviewPlayer: Player | null = null;
   private lastRecipe: CraftingRecipe | null = null;
   private slotSequence = 0;
 
@@ -311,6 +326,10 @@ export class UIManager {
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
       this.positionCursorAndTooltip();
+      if (this.mode === 'inventory' && this.playerPreviewCanvas && this.playerPreviewPlayer) {
+        const gaze = getPlayerPreviewGaze(e.clientX, e.clientY, this.playerPreviewCanvas.getBoundingClientRect());
+        this.drawPlayerPreview(this.playerPreviewCanvas, this.playerPreviewPlayer, gaze.x, gaze.y);
+      }
     });
 
     window.addEventListener('keydown', (e) => {
@@ -463,6 +482,10 @@ export class UIManager {
 
   private renderModal(player?: Player): void {
     if (!this.modalEl) return;
+    if (this.mode !== 'inventory') {
+      this.playerPreviewCanvas = null;
+      this.playerPreviewPlayer = null;
+    }
     this.modalEl.innerHTML = '';
 
     const showHud =
@@ -829,6 +852,8 @@ export class UIManager {
     if (!this.modalEl) return;
     this.hoveredItem = null;
     this.updateTooltip(null);
+    this.playerPreviewCanvas = null;
+    this.playerPreviewPlayer = null;
     const focusedSlotId = (document.activeElement as HTMLElement | null)?.dataset.slotIndex;
     this.containerPlayer = player;
     this.slotSequence = 0;
@@ -847,7 +872,7 @@ export class UIManager {
     });
 
     const win = document.createElement('div');
-    win.className = 'mc-window';
+    win.className = this.mode === 'inventory' ? 'mc-window mc-window--inventory' : 'mc-window';
     backdrop.appendChild(win);
 
     const closeButton = document.createElement('button');
@@ -1122,7 +1147,7 @@ export class UIManager {
         : undefined);
 
     const mainGrid = document.createElement('div');
-    mainGrid.className = 'inv-grid';
+    mainGrid.className = 'inv-grid inventory-storage-grid';
     mainGrid.style.gridTemplateColumns = 'repeat(9, var(--mc-slot-size))';
     for (let i = 9; i < 36; i++) {
       mainGrid.appendChild(
@@ -1137,9 +1162,8 @@ export class UIManager {
     parent.appendChild(mainGrid);
 
     const hotGrid = document.createElement('div');
-    hotGrid.className = 'inv-grid';
+    hotGrid.className = 'inv-grid inventory-hotbar-grid';
     hotGrid.style.gridTemplateColumns = 'repeat(9, var(--mc-slot-size))';
-    hotGrid.style.marginTop = '8px';
     for (let i = 0; i < 9; i++) {
       hotGrid.appendChild(
         this.createSlotEl(
@@ -1157,7 +1181,14 @@ export class UIManager {
     const topRow = document.createElement('div');
     topRow.className = 'survival-inventory-top';
 
-    // Armor column
+    const equipment = document.createElement('section');
+    equipment.className = 'inventory-equipment';
+    equipment.setAttribute('aria-label', 'Armor equipment slots');
+    const equipmentTitle = document.createElement('div');
+    equipmentTitle.className = 'inventory-section-label';
+    equipmentTitle.textContent = 'Armor';
+    equipment.appendChild(equipmentTitle);
+
     const armorCol = document.createElement('div');
     armorCol.className = 'inv-grid armor-slots';
     armorCol.style.gridTemplateColumns = 'var(--mc-slot-size)';
@@ -1176,14 +1207,18 @@ export class UIManager {
         )
       );
     }
-    topRow.appendChild(armorCol);
+    equipment.appendChild(armorCol);
+    topRow.appendChild(equipment);
 
     topRow.appendChild(this.buildPlayerPreview(player));
 
     // 2x2 Crafting
     const craftArea = document.createElement('div');
     craftArea.className = 'inventory-crafting';
-    craftArea.innerHTML = '<div class="mc-window-title">Crafting</div>';
+    const craftTitle = document.createElement('div');
+    craftTitle.className = 'inventory-section-label';
+    craftTitle.textContent = 'Crafting';
+    craftArea.appendChild(craftTitle);
     const row = document.createElement('div');
     row.className = 'inventory-crafting-row';
 
@@ -1235,7 +1270,7 @@ export class UIManager {
 
     const title = document.createElement('div');
     title.className = 'player-preview-title';
-    title.textContent = 'Player';
+    title.textContent = 'Character';
     preview.appendChild(title);
 
     const canvas = document.createElement('canvas');
@@ -1243,64 +1278,10 @@ export class UIManager {
     canvas.width = 96;
     canvas.height = 144;
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', 'Default player skin with currently equipped armor');
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.imageSmoothingEnabled = false;
-      const pixel = (x: number, y: number, width: number, height: number, color: string) => {
-        ctx.fillStyle = color;
-        ctx.fillRect(x * 3, y * 3, width * 3, height * 3);
-      };
-      const equippedColor = (index: number): string | null => {
-        const name = getItemDef(player.armor[index]?.id ?? -1)?.name.toLowerCase() ?? '';
-        if (!name) return null;
-        if (name.includes('leather')) return '#794a29';
-        if (name.includes('iron')) return '#b9c0c6';
-        if (name.includes('gold')) return '#e8b52e';
-        if (name.includes('diamond')) return '#48c5c6';
-        return '#9b9da3';
-      };
-
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
-      ctx.beginPath();
-      ctx.ellipse(48, 132, 25, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      pixel(12, 3, 8, 8, '#c6906e');
-      pixel(12, 3, 8, 2, '#4b3021');
-      pixel(12, 4, 1, 6, '#4b3021');
-      pixel(19, 4, 1, 6, '#4b3021');
-      pixel(13, 6, 2, 1, '#2562a2');
-      pixel(17, 6, 2, 1, '#2562a2');
-      pixel(15, 8, 2, 1, '#9d4e42');
-
-      pixel(11, 12, 10, 12, '#15949c');
-      pixel(7, 12, 3, 12, '#c6906e');
-      pixel(22, 12, 3, 12, '#c6906e');
-      pixel(12, 24, 4, 11, '#3a3a90');
-      pixel(17, 24, 4, 11, '#3a3a90');
-      pixel(12, 35, 4, 2, '#332a25');
-      pixel(17, 35, 4, 2, '#332a25');
-
-      const helmet = equippedColor(0);
-      const chestplate = equippedColor(1);
-      const leggings = equippedColor(2);
-      const boots = equippedColor(3);
-      if (helmet) pixel(11, 2, 10, 5, helmet);
-      if (chestplate) {
-        pixel(10, 12, 12, 12, chestplate);
-        pixel(7, 12, 3, 6, chestplate);
-        pixel(22, 12, 3, 6, chestplate);
-      }
-      if (leggings) {
-        pixel(12, 24, 4, 9, leggings);
-        pixel(17, 24, 4, 9, leggings);
-      }
-      if (boots) {
-        pixel(12, 34, 4, 3, boots);
-        pixel(17, 34, 4, 3, boots);
-      }
-    }
+    canvas.setAttribute('aria-label', 'Character preview; face follows the pointer');
+    this.playerPreviewCanvas = canvas;
+    this.playerPreviewPlayer = player;
+    this.drawPlayerPreview(canvas, player, 0, 0);
     preview.appendChild(canvas);
 
     const armor = document.createElement('div');
@@ -1308,6 +1289,85 @@ export class UIManager {
     armor.textContent = `Armor ${player.getArmorPoints()}`;
     preview.appendChild(armor);
     return preview;
+  }
+
+  private drawPlayerPreview(canvas: HTMLCanvasElement, player: Player, lookX: number, lookY: number): void {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    const pixel = (x: number, y: number, width: number, height: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x * 3, y * 3, width * 3, height * 3);
+    };
+    const equippedColor = (index: number): string | null => {
+      const name = getItemDef(player.armor[index]?.id ?? -1)?.name.toLowerCase() ?? '';
+      if (!name) return null;
+      if (name.includes('leather')) return '#794a29';
+      if (name.includes('iron')) return '#b9c0c6';
+      if (name.includes('gold')) return '#e8b52e';
+      if (name.includes('diamond')) return '#48c5c6';
+      return '#9b9da3';
+    };
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(48, 132, 25, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    pixel(12, 24, 4, 11, '#353783');
+    pixel(17, 24, 4, 11, '#292f74');
+    pixel(12, 35, 4, 2, '#30251f');
+    pixel(17, 35, 4, 2, '#30251f');
+    pixel(11, 12, 10, 12, '#15949c');
+    pixel(11, 12, 2, 12, '#117b83');
+    pixel(19, 12, 2, 12, '#0f7078');
+    pixel(7, 12, 3, 12, '#b97e5e');
+    pixel(7, 12, 1, 12, '#965e49');
+    pixel(22, 12, 3, 12, '#c6906e');
+    pixel(24, 12, 1, 12, '#a66c52');
+
+    ctx.save();
+    ctx.translate(48, 21);
+    ctx.rotate(lookX * 0.1);
+    ctx.translate(-48, -21);
+    pixel(11, 3, 10, 8, '#c6906e');
+    pixel(11, 3, 10, 2, '#4b3021');
+    pixel(11, 5, 1, 5, '#4b3021');
+    pixel(20, 5, 1, 5, '#4b3021');
+    pixel(12, 6, 2, 2, '#f3e5cf');
+    pixel(18, 6, 2, 2, '#f3e5cf');
+    const pupilX = Math.round(lookX);
+    const pupilY = Math.round(lookY);
+    pixel(13 + pupilX, 6 + pupilY, 1, 1, '#263f78');
+    pixel(18 + pupilX, 6 + pupilY, 1, 1, '#263f78');
+    pixel(15, 8, 2, 1, '#a96f58');
+    pixel(14, 10, 4, 1, '#70463b');
+    ctx.restore();
+
+    const helmet = equippedColor(0);
+    const chestplate = equippedColor(1);
+    const leggings = equippedColor(2);
+    const boots = equippedColor(3);
+    if (helmet) {
+      pixel(10, 2, 12, 3, helmet);
+      pixel(11, 5, 10, 2, helmet);
+      pixel(12, 2, 6, 1, 'rgba(255,255,255,0.28)');
+    }
+    if (chestplate) {
+      pixel(10, 12, 12, 12, chestplate);
+      pixel(7, 12, 3, 8, chestplate);
+      pixel(22, 12, 3, 8, chestplate);
+      pixel(14, 14, 4, 2, 'rgba(255,255,255,0.22)');
+    }
+    if (leggings) {
+      pixel(12, 24, 4, 9, leggings);
+      pixel(17, 24, 4, 9, leggings);
+    }
+    if (boots) {
+      pixel(12, 34, 4, 3, boots);
+      pixel(17, 34, 4, 3, boots);
+    }
   }
 
   private buildCraftingTableUI(parent: HTMLElement, player: Player): void {
