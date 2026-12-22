@@ -551,28 +551,10 @@ html, body {
   box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.24), inset -1px -1px 0 rgba(0, 0, 0, 0.38);
 }
 
-.player-preview-title {
-  width: 100%;
-  padding-bottom: 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
-  color: #fff;
-  font-size: 11px;
-  font-weight: bold;
-  text-align: center;
-  text-shadow: 1px 1px 0 #111;
-  text-transform: uppercase;
-}
-
 .player-preview-skin {
   width: 72px;
   height: 108px;
   image-rendering: pixelated;
-}
-
-.player-preview-armor {
-  color: #d7dce2;
-  font-size: 10px;
-  text-align: center;
 }
 
 .inventory-crafting {
@@ -1985,31 +1967,12 @@ html, body {
   margin: 0 38px 18px 0;
 }
 
-.inventory-screen-copy {
-  min-width: 0;
-}
-
-.inventory-eyebrow {
-  margin-bottom: 5px;
-  color: #6ee7d2;
-  font-size: 9px;
-  font-weight: 750;
-  letter-spacing: 0.17em;
-}
-
 .inventory-screen-title {
   color: #f2f6fc;
   font-size: 24px;
   font-weight: 720;
   letter-spacing: -0.045em;
   line-height: 1.15;
-}
-
-.inventory-screen-description {
-  margin-top: 5px;
-  color: #9aa9bd;
-  font-size: 11px;
-  line-height: 1.45;
 }
 
 .mc-window--survival-inventory .inventory-recipe-toggle {
@@ -2044,7 +2007,6 @@ html, body {
   box-shadow: none;
 }
 
-.inventory-card,
 .mc-window--survival-inventory .inventory-storage-panel {
   min-width: 0;
   border: 1px solid #293950;
@@ -2061,7 +2023,6 @@ html, body {
   padding: 14px;
 }
 
-.inventory-card-heading,
 .mc-window--survival-inventory .inventory-storage-heading {
   display: flex;
   align-items: center;
@@ -2076,15 +2037,6 @@ html, body {
   font-size: 12px;
   font-weight: 670;
   letter-spacing: -0.015em;
-}
-
-.inventory-card-note,
-.mc-window--survival-inventory .inventory-storage-capacity {
-  color: #7f91a9;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.11em;
-  white-space: nowrap;
 }
 
 .armor-slots {
@@ -2109,18 +2061,6 @@ html, body {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(3, 8, 17, 0.18);
 }
 
-.player-preview-title {
-  width: auto;
-  padding: 0;
-  border: 0;
-  color: #eef4fc;
-  font-size: 12px;
-  font-weight: 670;
-  text-align: left;
-  text-shadow: none;
-  text-transform: none;
-}
-
 .player-preview-stage {
   display: grid;
   flex: 1;
@@ -2139,33 +2079,6 @@ html, body {
   height: 144px;
   image-rendering: pixelated;
   filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.35));
-}
-
-.player-preview-stats {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.player-preview-armor-label {
-  color: #8da1b7;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.11em;
-}
-
-.player-preview-armor {
-  display: grid;
-  min-width: 25px;
-  min-height: 25px;
-  place-items: center;
-  border: 1px solid rgba(103, 232, 209, 0.3);
-  border-radius: 8px;
-  background: rgba(103, 232, 209, 0.1);
-  color: #9bf3e0;
-  font-size: 11px;
-  font-weight: 750;
 }
 
 .inventory-crafting {
@@ -2211,10 +2124,6 @@ html, body {
   font-size: 12px;
 }
 
-.mc-window--survival-inventory .inventory-storage-capacity {
-  font-size: 9px;
-}
-
 .inventory-storage-grid {
   width: max-content;
   column-gap: 3px;
@@ -2241,10 +2150,6 @@ html, body {
   gap: 10px;
   padding-top: 13px;
   border-top: 1px solid #293950;
-}
-
-.mc-window--survival-inventory .inventory-quickbar-heading {
-  min-height: 16px;
 }
 
 .inventory-hotbar-grid {
@@ -2563,10 +2468,6 @@ html, body {
     margin-right: 32px;
   }
 
-  .inventory-screen-description {
-    font-size: 10px;
-  }
-
   .mc-window--survival-inventory .inventory-recipe-toggle {
     padding: 7px 10px;
     font-size: 10px;
@@ -2654,11 +2555,6 @@ html, body {
   align-items: center;
   gap: 10px;
   margin: 0 34px 10px 0;
-}
-
-.mc-window--survival-inventory .inventory-eyebrow,
-.mc-window--survival-inventory .inventory-screen-description {
-  display: none;
 }
 
 .mc-window--survival-inventory .inventory-screen-title {
@@ -2752,10 +2648,6 @@ html, body {
   font: bold 12px/1.2 var(--mc-font);
 }
 
-.mc-window--survival-inventory .inventory-card-note {
-  display: none;
-}
-
 .mc-window--survival-inventory .inventory-crafting-row {
   justify-content: flex-start;
   gap: 7px;
@@ -2791,11 +2683,6 @@ html, body {
 .mc-window--survival-inventory .inventory-storage-title {
   color: #404040;
   font: bold 12px/1.2 var(--mc-font);
-}
-
-.mc-window--survival-inventory .inventory-storage-capacity,
-.mc-window--survival-inventory .inventory-quickbar-heading {
-  display: none;
 }
 
 .mc-window--survival-inventory .inventory-storage-grid,
