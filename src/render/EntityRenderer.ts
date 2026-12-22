@@ -1,5 +1,6 @@
 import {
   Mat4,
+  clamp,
   createMat4,
   identityMat4,
   lerp,
@@ -7,6 +8,7 @@ import {
   rotateYMat4,
   rotateZMat4,
   scaleMat4,
+  smoothstep,
   translateMat4,
 } from '../math/math';
 import { BlockId } from '../registry/blocks';
@@ -676,7 +678,27 @@ export class EntityRenderer {
     }
 
     const def = getItemDef(heldItemId);
-    const eatBob = eatProgress > 0 ? Math.sin(eatProgress * 32) * 0.05 : 0;
+    const foodProgress = def && def.foodPoints > 0 ? clamp(eatProgress, 0, 1) : 0;
+    const eatApproach = smoothstep(0, 0.22, foodProgress);
+    const eatChew = Math.sin(foodProgress * Math.PI * 16);
+
+    if (foodProgress > 0) {
+      identityMat4(this.baseMat);
+      translateMat4(
+        this.baseMat,
+        0.52 + bobX,
+        -0.55 + eatApproach * 0.27 + bobY + eatChew * 0.016,
+        -0.78 + eatApproach * 0.1
+      );
+      rotateYMat4(this.baseMat, 0.42);
+      rotateXMat4(this.baseMat, -0.52 - eatApproach * 0.48 - eatChew * 0.04);
+      rotateZMat4(this.baseMat, -0.25);
+
+      gl.useProgram(this.prog);
+      this.drawSolidBox(proj, this.baseMat, 0, 0, 0, 0.24, 0.72, 0.24, [0.78, 0.56, 0.43, 1], light, 0, [0, 0, 0], 50, 100);
+      this.drawSolidBox(proj, this.baseMat, 0, -0.3, 0, 0.25, 0.25, 0.25, [0.12, 0.58, 0.62, 1], light, 0, [0, 0, 0], 50, 100);
+      gl.bindVertexArray(null);
+    }
 
     if (def?.blockId !== undefined && isBlockItem(heldItemId)) {
       translateMat4(
@@ -695,14 +717,15 @@ export class EntityRenderer {
 
     const tex = this.getItemTexture(heldItemId);
     if (tex) {
+      identityMat4(this.baseMat);
       translateMat4(
         this.baseMat,
-        0.48 - swingSqrt * 0.38 + bobX - bowCharge * 0.14,
-        -0.38 + swingSin * 0.2 + bobY + eatBob,
-        -0.78 - swingSqrt * 0.24 + bowCharge * 0.08
+        0.48 - swingSqrt * 0.38 + bobX - bowCharge * 0.14 - eatApproach * 0.12,
+        -0.38 + swingSin * 0.2 + bobY + eatApproach * 0.32 + eatChew * 0.025,
+        -0.78 - swingSqrt * 0.24 + bowCharge * 0.08 + eatApproach * 0.16
       );
-      rotateYMat4(this.baseMat, -0.35 + swingSqrt * 0.55);
-      rotateZMat4(this.baseMat, 0.18 + swingSin * 0.72);
+      rotateYMat4(this.baseMat, -0.35 + swingSqrt * 0.55 + eatApproach * 0.2);
+      rotateZMat4(this.baseMat, 0.18 + swingSin * 0.72 - eatApproach * 0.4 - eatChew * 0.06);
       scaleMat4(this.baseMat, 0.48, 0.48, 0.48);
 
       gl.useProgram(this.prog);

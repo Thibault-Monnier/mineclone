@@ -11,6 +11,7 @@ interface EntityRendererHarness {
   quadVao: WebGLVertexArrayObject;
   tmp: Float32Array;
   baseMat: Float32Array;
+  handProj: Float32Array;
   uProg: Record<string, WebGLUniformLocation | null>;
   getItemTexture: (itemId: number) => WebGLTexture | null;
 }
@@ -18,15 +19,24 @@ interface EntityRendererHarness {
 describe('EntityRenderer camera fog position', () => {
   let renderer: EntityRenderer;
   let uniform3f: ReturnType<typeof vi.fn>;
+  let drawArrays: ReturnType<typeof vi.fn>;
+  let modelMatrices: Float32Array[];
 
   beforeEach(() => {
     uniform3f = vi.fn();
+    modelMatrices = [];
+    drawArrays = vi.fn();
+    const uniformMatrix4fv = vi.fn((location: unknown, _transpose: boolean, matrix: Float32List) => {
+      if (location === 'u_model') modelMatrices.push(new Float32Array(matrix));
+    });
     const gl = {
       TRIANGLES: 4,
       TEXTURE1: 1,
       TEXTURE_2D: 2,
+      DEPTH_BUFFER_BIT: 0x0100,
       useProgram: vi.fn(),
-      uniformMatrix4fv: vi.fn(),
+      clear: vi.fn(),
+      uniformMatrix4fv,
       uniform3f,
       uniform1f: vi.fn(),
       uniform1i: vi.fn(),
@@ -34,7 +44,7 @@ describe('EntityRenderer camera fog position', () => {
       uniform4f: vi.fn(),
       uniform3fv: vi.fn(),
       bindVertexArray: vi.fn(),
-      drawArrays: vi.fn(),
+      drawArrays,
       activeTexture: vi.fn(),
       bindTexture: vi.fn(),
     } as unknown as WebGL2RenderingContext;
@@ -48,6 +58,7 @@ describe('EntityRenderer camera fog position', () => {
       quadVao: {} as WebGLVertexArrayObject,
       tmp: createMat4(),
       baseMat: createMat4(),
+      handProj: createMat4(),
       uProg: Object.fromEntries(
         ['u_model', 'u_viewProj', 'u_cameraPos', 'u_tex', 'u_useTex', 'u_tint', 'u_light', 'u_hurtFlash', 'u_fogColor', 'u_fogStart', 'u_fogEnd']
           .map((name) => [name, uniformLocation(name)])
@@ -92,5 +103,20 @@ describe('EntityRenderer camera fog position', () => {
     const cameraUniforms = uniform3f.mock.calls.filter(([location]) => location === 'u_cameraPos');
     expect(cameraUniforms.length).toBeGreaterThan(1);
     expect(cameraUniforms.every(([, x, y, z]) => [x, y, z].every((value, index) => value === camera[index]))).toBe(true);
+  });
+
+  it('raises food and the first-person arm while eating', () => {
+    const texArray = {} as WebGLTexture;
+    renderer.renderFirstPersonHand(ItemId.Apple, 0, 0, 0, 0, 1, 1, texArray);
+    const idleItemModel = modelMatrices.at(-1)!;
+
+    modelMatrices = [];
+    drawArrays.mockClear();
+    renderer.renderFirstPersonHand(ItemId.Apple, 0, 0, 0, 0.5, 1, 1, texArray);
+    const eatingItemModel = modelMatrices.at(-1)!;
+
+    expect(eatingItemModel[13]).toBeGreaterThan(idleItemModel[13]);
+    expect(eatingItemModel[14]).toBeGreaterThan(idleItemModel[14]);
+    expect(drawArrays).toHaveBeenCalledTimes(3);
   });
 });

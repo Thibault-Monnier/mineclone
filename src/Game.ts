@@ -1657,7 +1657,7 @@ export class Game {
       } else if (this.player.eatTicks > 0) {
         this.player.eatTicks++;
         if (this.player.eatTicks % 4 === 0) this.sound.playNamed('eat');
-        if (this.player.eatTicks >= 32) {
+        if (this.player.eatTicks >= Player.EAT_DURATION_TICKS) {
           this.player.eatTicks = 0;
           const held = this.player.getHeldItem();
           const def = held ? getItemDef(held.id) : undefined;
@@ -1892,7 +1892,7 @@ export class Game {
       swingProgress: 1 - this.player.swingTimer,
       walkBob: this.player.walkDistance * 2.2,
       bowCharge: this.player.bowChargeTicks > 0 ? Math.min(1, this.player.bowChargeTicks / 20) : 0,
-      eatProgress: this.player.eatTicks > 0 ? (this.player.eatTicks % 10) / 10 : 0,
+      eatProgress: this.player.getEatProgress(),
       renderHand: !isMenu && !cameraPose.showPlayer,
     });
 

@@ -56,6 +56,7 @@ const HORIZONTAL_DIRECTIONS: ReadonlyArray<[number, number]> = [
 ];
 
 export class Player {
+  static readonly EAT_DURATION_TICKS = 32;
   static readonly WIDTH = 0.6;
   static readonly HEIGHT = 1.8;
   static readonly EYE_HEIGHT = 1.62;
@@ -149,6 +150,10 @@ export class Player {
 
   getHeldItem(): ItemStack | null {
     return this.inventory[this.selectedHotbar];
+  }
+
+  getEatProgress(): number {
+    return clamp(this.eatTicks / Player.EAT_DURATION_TICKS, 0, 1);
   }
 
   getArmorPoints(): number {

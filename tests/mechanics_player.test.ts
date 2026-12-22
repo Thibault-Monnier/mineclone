@@ -24,6 +24,24 @@ describe('Block Mechanics, Redstone, Fluids, Portals & Player', () => {
     expect(getAttackCooldownTicks(ItemId.WoodenAxe)).toBe(25);
   });
 
+  it('keeps eating progress continuous across the full use duration', () => {
+    const player = new Player();
+    player.eatTicks = 9;
+    const before = player.getEatProgress();
+    player.eatTicks = 10;
+    const middle = player.getEatProgress();
+    player.eatTicks = 11;
+
+    expect(before).toBeLessThan(middle);
+    expect(middle).toBeLessThan(player.getEatProgress());
+    expect(middle).toBeCloseTo(10 / Player.EAT_DURATION_TICKS);
+
+    player.eatTicks = Player.EAT_DURATION_TICKS + 1;
+    expect(player.getEatProgress()).toBe(1);
+    player.eatTicks = 0;
+    expect(player.getEatProgress()).toBe(0);
+  });
+
   it('uses Minecraft exhaustion for natural regeneration', () => {
     const player = new Player();
     player.health = 19;
