@@ -479,22 +479,28 @@ export class UIManager {
 
     if (this.mode === 'title') {
       const div = document.createElement('div');
-      div.className = 'menu-screen';
+      div.className = 'menu-screen menu-screen--title';
       div.innerHTML = `
         <div class="title-logo-wrap">
           <div class="title-logo">MINECLONE</div>
           <div class="title-splash">${this.splash}</div>
+          <div class="title-tagline">A WORLD OF YOUR OWN</div>
         </div>
         <div class="menu-stack">
-          <button class="mc-btn" id="btn-singleplayer">Singleplayer</button>
+          <div class="menu-intro">
+            <span class="menu-kicker">SURVIVE · BUILD · EXPLORE</span>
+            <span class="menu-description">Every block is the start of something.</span>
+          </div>
+          <button class="mc-btn mc-btn--primary" id="btn-singleplayer">Singleplayer</button>
           <div class="menu-row">
             <button class="mc-btn" id="btn-quick-surv">Quick Survival</button>
             <button class="mc-btn" id="btn-quick-creat">Quick Creative</button>
           </div>
           <button class="mc-btn" id="btn-options">Options...</button>
         </div>
-        <div style="position:fixed;bottom:10px;left:12px;color:#bbb;font-size:12px;text-shadow:1px 1px 0 #000">
-          WebGL2 Voxel Sandbox — WASD Move, Space Jump, E Inventory, F5 View, / Commands, F3 Debug
+        <div class="menu-footer">
+          <span>WEBGL2 VOXEL SANDBOX</span>
+          <span>WASD Move · Space Jump · E Inventory · F5 View · / Commands · F3 Debug</span>
         </div>
       `;
       this.modalEl.appendChild(div);
@@ -520,33 +526,34 @@ export class UIManager {
 
     if (this.mode === 'worlds') {
       const div = document.createElement('div');
-      div.className = 'menu-screen menu-dirt-bg';
+      div.className = 'menu-screen menu-dirt-bg menu-screen--worlds';
       const rows = this.worldListCache
         .map(
           (w) => `
           <div class="world-card" data-id="${w.id}">
-            <div>
-              <div style="font-weight:bold;color:#fff">${this.esc(w.name)}</div>
-              <div style="font-size:12px;color:#aaa">
-                ${w.gamemode.toUpperCase()} | ${w.worldType} | Seed: ${this.esc(w.seed)} | ${new Date(w.lastPlayed).toLocaleString()}
+            <div class="world-card-info">
+              <div class="world-card-name">${this.esc(w.name)}</div>
+              <div class="world-card-meta">
+                ${w.gamemode.toUpperCase()} <span>·</span> ${w.worldType} <span>·</span> Seed: ${this.esc(w.seed)} <span>·</span> ${new Date(w.lastPlayed).toLocaleString()}
               </div>
             </div>
-            <div style="display:flex;gap:6px">
-              <button class="mc-btn btn-play-w" data-id="${w.id}" style="padding:5px 12px;font-size:13px">Play</button>
-              <button class="mc-btn btn-del-w" data-id="${w.id}" style="padding:5px 10px;font-size:13px;background:#783838">Del</button>
+            <div class="world-card-actions">
+              <button class="mc-btn mc-btn--compact mc-btn--primary btn-play-w" data-id="${w.id}">Play</button>
+              <button class="mc-btn mc-btn--compact mc-btn--danger btn-del-w" data-id="${w.id}">Delete</button>
             </div>
           </div>`
         )
         .join('');
 
       div.innerHTML = `
-        <h2 style="margin-bottom:14px;text-shadow:2px 2px 0 #000">Select World</h2>
-        ${this.worldListError ? `<div role="alert" style="color:#ffb5a8;margin-bottom:10px">Could not load saved worlds: ${this.esc(this.worldListError)}</div>` : ''}
+        <h2 class="menu-heading">Select World</h2>
+        <p class="menu-subtitle">Choose an adventure to continue.</p>
+        ${this.worldListError ? `<div class="menu-error" role="alert">Could not load saved worlds: ${this.esc(this.worldListError)}</div>` : ''}
         <div class="world-list-box">
-          ${rows || '<div style="color:#aaa;text-align:center;padding:24px">No saved worlds yet. Create one below!</div>'}
+          ${rows || '<div class="menu-empty">No saved worlds yet. Create one to begin!</div>'}
         </div>
-        <div class="menu-row" style="width:520px;max-width:92vw">
-          <button class="mc-btn" id="btn-new-world">Create New World</button>
+        <div class="menu-row menu-actions">
+          <button class="mc-btn mc-btn--primary" id="btn-new-world">Create New World</button>
           <button class="mc-btn" id="btn-back-title">Cancel</button>
         </div>
       `;
@@ -587,22 +594,23 @@ export class UIManager {
 
     if (this.mode === 'create_world') {
       const div = document.createElement('div');
-      div.className = 'menu-screen menu-dirt-bg';
+      div.className = 'menu-screen menu-dirt-bg menu-screen--form';
       let gm: Gamemode = 'survival';
       let wt: WorldType = 'default';
       div.innerHTML = `
-        <h2 style="margin-bottom:16px;text-shadow:2px 2px 0 #000">Create New World</h2>
-        <div class="menu-stack" style="width:380px">
-          <label style="font-size:12px;color:#ccc">World Name</label>
+        <h2 class="menu-heading">Create New World</h2>
+        <p class="menu-subtitle">Name your world and choose how it is made.</p>
+        <div class="menu-stack menu-stack--form">
+          <label class="menu-field-label" for="inp-wname">World Name</label>
           <input class="mc-input" id="inp-wname" value="New World" />
-          <label style="font-size:12px;color:#ccc">Seed (leave empty for random)</label>
+          <label class="menu-field-label" for="inp-wseed">Seed <span>Leave empty for a random world</span></label>
           <input class="mc-input" id="inp-wseed" placeholder="e.g. 42 or mountain" />
           <div class="menu-row">
             <button class="mc-btn" id="btn-gm">Mode: Survival</button>
             <button class="mc-btn" id="btn-wt">Type: Default</button>
           </div>
-          <div class="menu-row" style="margin-top:8px">
-            <button class="mc-btn" id="btn-create">Create World</button>
+          <div class="menu-row menu-actions">
+            <button class="mc-btn mc-btn--primary" id="btn-create">Create World</button>
             <button class="mc-btn" id="btn-cancel-create">Cancel</button>
           </div>
         </div>
@@ -635,13 +643,14 @@ export class UIManager {
 
     if (this.mode === 'pause') {
       const div = document.createElement('div');
-      div.className = 'menu-screen';
+      div.className = 'menu-screen menu-screen--pause';
       div.innerHTML = `
-        <h2 style="margin-bottom:20px;text-shadow:2px 2px 0 #000">Game Menu</h2>
+        <h2 class="menu-heading">Game Paused</h2>
+        <p class="menu-subtitle">Take a breather. Your world is waiting.</p>
         <div class="menu-stack">
-          <button class="mc-btn" id="btn-resume">Back to Game</button>
+          <button class="mc-btn mc-btn--primary" id="btn-resume">Back to Game</button>
           <button class="mc-btn" id="btn-opts">Options...</button>
-          <button class="mc-btn" id="btn-quit">Save and Quit to Title</button>
+          <button class="mc-btn mc-btn--secondary" id="btn-quit">Save and Quit to Title</button>
         </div>
       `;
       this.modalEl.appendChild(div);
@@ -663,32 +672,27 @@ export class UIManager {
 
     if (this.mode === 'options') {
       const div = document.createElement('div');
-      div.className = 'menu-screen menu-dirt-bg';
+      div.className = 'menu-screen menu-dirt-bg menu-screen--options';
       const o = this.options;
       div.innerHTML = `
-        <h2 style="margin-bottom:14px;text-shadow:2px 2px 0 #000">Options</h2>
-        <div class="menu-stack" style="width:440px">
-          <label>FOV: <span id="v-fov">${o.fovDeg}</span>°</label>
-          <input type="range" id="r-fov" min="30" max="110" value="${o.fovDeg}" />
-          <label>Render Distance: <span id="v-rd">${o.renderDistanceChunks}</span> chunks</label>
-          <input type="range" id="r-rd" min="4" max="14" value="${o.renderDistanceChunks}" />
-          <label>Mouse Sensitivity: <span id="v-sens">${Math.round(o.mouseSensitivity * 100)}</span>%</label>
-          <input type="range" id="r-sens" min="25" max="250" value="${Math.round(o.mouseSensitivity * 100)}" />
-          <label>Master Volume: <span id="v-vol">${Math.round(o.masterVolume * 100)}</span>%</label>
-          <input type="range" id="r-vol" min="0" max="100" value="${Math.round(o.masterVolume * 100)}" />
-          <label>Music Volume: <span id="v-mus">${Math.round(o.musicVolume * 100)}</span>%</label>
-          <input type="range" id="r-mus" min="0" max="100" value="${Math.round(o.musicVolume * 100)}" />
-          <label>Sound Effects: <span id="v-sfx">${Math.round(o.sfxVolume * 100)}</span>%</label>
-          <input type="range" id="r-sfx" min="0" max="100" value="${Math.round(o.sfxVolume * 100)}" />
-          <div class="menu-row">
+        <h2 class="menu-heading">Options</h2>
+        <p class="menu-subtitle">Tune your world to feel just right.</p>
+        <div class="menu-stack menu-stack--options">
+          <label class="option-field"><span class="option-label">Field of View <output id="v-fov">${o.fovDeg}°</output></span><input type="range" id="r-fov" min="30" max="110" value="${o.fovDeg}" /></label>
+          <label class="option-field"><span class="option-label">Render Distance <output id="v-rd">${o.renderDistanceChunks} chunks</output></span><input type="range" id="r-rd" min="4" max="14" value="${o.renderDistanceChunks}" /></label>
+          <label class="option-field"><span class="option-label">Mouse Sensitivity <output id="v-sens">${Math.round(o.mouseSensitivity * 100)}%</output></span><input type="range" id="r-sens" min="25" max="250" value="${Math.round(o.mouseSensitivity * 100)}" /></label>
+          <label class="option-field"><span class="option-label">Master Volume <output id="v-vol">${Math.round(o.masterVolume * 100)}%</output></span><input type="range" id="r-vol" min="0" max="100" value="${Math.round(o.masterVolume * 100)}" /></label>
+          <label class="option-field"><span class="option-label">Music Volume <output id="v-mus">${Math.round(o.musicVolume * 100)}%</output></span><input type="range" id="r-mus" min="0" max="100" value="${Math.round(o.musicVolume * 100)}" /></label>
+          <label class="option-field"><span class="option-label">Sound Effects <output id="v-sfx">${Math.round(o.sfxVolume * 100)}%</output></span><input type="range" id="r-sfx" min="0" max="100" value="${Math.round(o.sfxVolume * 100)}" /></label>
+          <div class="menu-row menu-toggle-row">
             <button class="mc-btn" id="b-fancy">Graphics: ${o.fancyGraphics ? 'Fancy' : 'Fast'}</button>
             <button class="mc-btn" id="b-ao">Smooth Light: ${o.smoothLighting ? 'ON' : 'OFF'}</button>
           </div>
-          <div class="menu-row">
+          <div class="menu-row menu-toggle-row">
             <button class="mc-btn" id="b-clouds">Clouds: ${o.clouds ? 'ON' : 'OFF'}</button>
             <button class="mc-btn" id="b-bob">View Bob: ${o.viewBobbing ? 'ON' : 'OFF'}</button>
           </div>
-          <button class="mc-btn" id="b-done" style="margin-top:8px">Done</button>
+          <button class="mc-btn mc-btn--primary" id="b-done">Done</button>
         </div>
       `;
       this.modalEl.appendChild(div);
@@ -700,23 +704,23 @@ export class UIManager {
           this.publishOptions();
         };
       };
-      bindRange('#r-fov', '#v-fov', (v) => String((this.options.fovDeg = v)));
-      bindRange('#r-rd', '#v-rd', (v) => String((this.options.renderDistanceChunks = v)));
+      bindRange('#r-fov', '#v-fov', (v) => `${(this.options.fovDeg = v)}°`);
+      bindRange('#r-rd', '#v-rd', (v) => `${(this.options.renderDistanceChunks = v)} chunks`);
       bindRange('#r-sens', '#v-sens', (v) => {
         this.options.mouseSensitivity = v / 100;
-        return String(v);
+        return `${v}%`;
       });
       bindRange('#r-vol', '#v-vol', (v) => {
         this.options.masterVolume = v / 100;
-        return String(v);
+        return `${v}%`;
       });
       bindRange('#r-mus', '#v-mus', (v) => {
         this.options.musicVolume = v / 100;
-        return String(v);
+        return `${v}%`;
       });
       bindRange('#r-sfx', '#v-sfx', (v) => {
         this.options.sfxVolume = v / 100;
-        return String(v);
+        return `${v}%`;
       });
       div.querySelector('#b-fancy')!.addEventListener('click', (e) => {
         this.actions.onClickSound();
@@ -751,14 +755,13 @@ export class UIManager {
 
     if (this.mode === 'death') {
       const div = document.createElement('div');
-      div.className = 'menu-screen';
-      div.style.background = 'rgba(130, 14, 14, 0.58)';
+      div.className = 'menu-screen menu-screen--death';
       div.innerHTML = `
-        <h1 style="font-size:46px;text-shadow:3px 3px 0 #300;margin-bottom:8px">You Died!</h1>
-        <div style="margin-bottom:16px;font-size:16px;text-shadow:1px 1px 0 #000">${this.esc(this.deathCause)}</div>
-        <div style="margin-bottom:24px;color:#ffff55;font-size:16px">Score: ${player?.score ?? 0}</div>
+        <h1 class="menu-heading">You Died!</h1>
+        <div class="death-cause">${this.esc(this.deathCause)}</div>
+        <div class="death-score">Score: ${player?.score ?? 0}</div>
         <div class="menu-stack">
-          <button class="mc-btn" id="btn-respawn">Respawn</button>
+          <button class="mc-btn mc-btn--primary" id="btn-respawn">Respawn</button>
           <button class="mc-btn" id="btn-title">Title Screen</button>
         </div>
       `;
