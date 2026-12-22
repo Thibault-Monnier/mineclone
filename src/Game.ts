@@ -662,6 +662,20 @@ export class Game {
         return;
       }
 
+      if (
+        this.ui.mode === 'playing' &&
+        document.pointerLockElement !== this.canvas &&
+        (e.code === 'KeyW' ||
+          e.code === 'KeyA' ||
+          e.code === 'KeyS' ||
+          e.code === 'KeyD' ||
+          e.code === 'Space' ||
+          e.code === 'ShiftLeft' ||
+          e.code === 'ShiftRight')
+      ) {
+        this.requestLock();
+      }
+
       if (e.code === 'F3') {
         e.preventDefault();
         this.f3Pressed = true;

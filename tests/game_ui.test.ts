@@ -113,7 +113,7 @@ describe('UI helpers', () => {
 });
 
 describe('game Escape handling', () => {
-  it('resumes from pause on Escape and restores focus to the canvas', () => {
+  it('retries pointer lock from movement input if Escape resume is denied', () => {
     const listeners = new Map<string, Array<(event: Event) => void>>();
     const fakeWindow = {
       addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
@@ -125,26 +125,35 @@ describe('game Escape handling', () => {
     const fakeDocument = {
       activeElement: { tagName: 'BODY' },
       addEventListener: vi.fn(),
-      pointerLockElement: null,
+      pointerLockElement: null as Element | null,
       visibilityState: 'visible',
-    } as unknown as Document;
+    };
     const uiRoot = { mode: 'pause' as string, isContainerOpen: () => false, showF3: false };
     const player = {};
     const setMode = vi.fn((mode: string) => {
       uiRoot.mode = mode;
     });
     const ui = Object.assign(uiRoot, { setMode });
+    const requestPointerLock = vi.fn()
+      .mockRejectedValueOnce(new Error('Pointer lock request denied'))
+      .mockImplementation(() => {
+        fakeDocument.pointerLockElement = canvas;
+        return Promise.resolve();
+      });
     const canvas = {
       addEventListener: vi.fn(),
       tabIndex: -1,
       focus: vi.fn(),
-      requestPointerLock: vi.fn(),
+      requestPointerLock,
     } as unknown as HTMLCanvasElement;
     const game = Object.create(Game.prototype) as unknown as {
       bindEvents: () => void;
       canvas: HTMLCanvasElement;
       currentWorldMeta: null;
+      keys: Set<string>;
       player: object;
+      lastWTap: number;
+      sprintLatch: boolean;
       sound: { unlock: () => void };
       ui: typeof uiRoot & { setMode: typeof setMode };
     };
@@ -152,7 +161,10 @@ describe('game Escape handling', () => {
     Object.assign(game, {
       canvas,
       currentWorldMeta: null,
+      keys: new Set<string>(),
+      lastWTap: 0,
       player,
+      sprintLatch: false,
       sound: { unlock: vi.fn() },
       ui,
     });
@@ -171,8 +183,20 @@ describe('game Escape handling', () => {
       expect(ui.mode).toBe('playing');
       expect(canvas.tabIndex).toBe(0);
       expect(canvas.focus).toHaveBeenCalledOnce();
-      expect(canvas.requestPointerLock).toHaveBeenCalledOnce();
+      expect(requestPointerLock).toHaveBeenCalledOnce();
       expect(event.preventDefault).toHaveBeenCalledOnce();
+
+      const movementEvent = {
+        code: 'KeyW',
+        key: 'w',
+        repeat: false,
+        preventDefault: vi.fn(),
+      } as unknown as KeyboardEvent;
+      for (const listener of listeners.get('keydown') ?? []) listener(movementEvent);
+
+      expect(requestPointerLock).toHaveBeenCalledTimes(2);
+      expect(fakeDocument.pointerLockElement).toBe(canvas);
+      expect(game.keys.has('KeyW')).toBe(true);
     } finally {
       vi.unstubAllGlobals();
     }
