@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { normalizeGiveItemKey, rayAabbDistance } from '../src/Game';
+import { describe, expect, it, vi } from 'vitest';
+import { Game, getRenderInterpolationAlpha, normalizeGiveItemKey, rayAabbDistance } from '../src/Game';
 import { getBlockIconKind } from '../src/ui/ItemIconRenderer';
 import {
   clampTooltipPosition,
@@ -10,6 +10,7 @@ import {
   isRecipeShortcutAllowed,
   loadGameOptions,
   saveGameOptions,
+  UIManager,
 } from '../src/ui/UIManager';
 
 describe('game interaction helpers', () => {
@@ -25,6 +26,16 @@ describe('game interaction helpers', () => {
   it('accepts namespaced item keys for /give', () => {
     expect(normalizeGiveItemKey('minecraft:diamond_pickaxe')).toBe('diamond_pickaxe');
     expect(normalizeGiveItemKey(' Diamond_Pickaxe ')).toBe('diamond_pickaxe');
+  });
+});
+
+describe('render interpolation', () => {
+  it('uses the latest simulation position while the pause menu is open', () => {
+    expect(getRenderInterpolationAlpha('pause', 0.025)).toBe(1);
+  });
+
+  it('interpolates normally while playing', () => {
+    expect(getRenderInterpolationAlpha('playing', 0.025)).toBe(0.5);
   });
 });
 
@@ -98,5 +109,169 @@ describe('UI helpers', () => {
     expect(loadGameOptions({ getItem: () => '{bad json', setItem: () => {} }).fovDeg).toBe(75);
     expect(loadGameOptions(null).sfxVolume).toBe(0.8);
     expect(saveGameOptions(loadGameOptions(null), { getItem: () => null, setItem: () => { throw new Error('blocked'); } })).toBe(false);
+  });
+});
+
+describe('game Escape handling', () => {
+  it('resumes from pause on Escape and restores focus to the canvas', () => {
+    const listeners = new Map<string, Array<(event: Event) => void>>();
+    const fakeWindow = {
+      addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+        const handlers = listeners.get(type) ?? [];
+        handlers.push(listener as (event: Event) => void);
+        listeners.set(type, handlers);
+      },
+    } as unknown as Window;
+    const fakeDocument = {
+      activeElement: { tagName: 'BODY' },
+      addEventListener: vi.fn(),
+      pointerLockElement: null,
+      visibilityState: 'visible',
+    } as unknown as Document;
+    const uiRoot = { mode: 'pause' as string, isContainerOpen: () => false, showF3: false };
+    const player = {};
+    const setMode = vi.fn((mode: string) => {
+      uiRoot.mode = mode;
+    });
+    const ui = Object.assign(uiRoot, { setMode });
+    const canvas = {
+      addEventListener: vi.fn(),
+      tabIndex: -1,
+      focus: vi.fn(),
+      requestPointerLock: vi.fn(),
+    } as unknown as HTMLCanvasElement;
+    const game = Object.create(Game.prototype) as unknown as {
+      bindEvents: () => void;
+      canvas: HTMLCanvasElement;
+      currentWorldMeta: null;
+      player: object;
+      sound: { unlock: () => void };
+      ui: typeof uiRoot & { setMode: typeof setMode };
+    };
+
+    Object.assign(game, {
+      canvas,
+      currentWorldMeta: null,
+      player,
+      sound: { unlock: vi.fn() },
+      ui,
+    });
+    vi.stubGlobal('window', fakeWindow);
+    vi.stubGlobal('document', fakeDocument);
+
+    try {
+      game.bindEvents();
+      const event = {
+        code: 'Escape',
+        key: 'Escape',
+        preventDefault: vi.fn(),
+      } as unknown as KeyboardEvent;
+      for (const listener of listeners.get('keydown') ?? []) listener(event);
+
+      expect(ui.mode).toBe('playing');
+      expect(canvas.tabIndex).toBe(0);
+      expect(canvas.focus).toHaveBeenCalledOnce();
+      expect(canvas.requestPointerLock).toHaveBeenCalledOnce();
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('closes chat when the browser focus has moved away from the chat input', () => {
+    const listeners = new Map<string, Array<(event: Event) => void>>();
+    const fakeWindow = {
+      addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+        const handlers = listeners.get(type) ?? [];
+        handlers.push(listener as (event: Event) => void);
+        listeners.set(type, handlers);
+      },
+    } as unknown as Window;
+    const fakeDocument = {
+      activeElement: { tagName: 'BODY' },
+      addEventListener: vi.fn(),
+      pointerLockElement: null,
+      visibilityState: 'visible',
+    } as unknown as Document;
+    const uiRoot = { mode: 'chat' as string, isContainerOpen: () => false, showF3: false };
+    const player = {};
+    const setMode = vi.fn((mode: string) => {
+      uiRoot.mode = mode;
+    });
+    const ui = Object.assign(uiRoot, { setMode });
+    const game = Object.create(Game.prototype) as unknown as {
+      bindEvents: () => void;
+      canvas: HTMLCanvasElement;
+      currentWorldMeta: null;
+      player: object;
+      requestLock: () => void;
+      sound: { unlock: () => void };
+      ui: typeof uiRoot & { setMode: typeof setMode };
+    };
+
+    Object.assign(game, {
+      canvas: { addEventListener: vi.fn() },
+      currentWorldMeta: null,
+      player,
+      requestLock: vi.fn(),
+      sound: { unlock: vi.fn() },
+      ui,
+    });
+    vi.stubGlobal('window', fakeWindow);
+    vi.stubGlobal('document', fakeDocument);
+
+    try {
+      game.bindEvents();
+      const event = {
+        code: 'Escape',
+        key: 'Escape',
+        preventDefault: vi.fn(),
+      } as unknown as KeyboardEvent;
+      for (const listener of listeners.get('keydown') ?? []) listener(event);
+
+      expect(setMode).toHaveBeenCalledWith('playing', player);
+      expect(game.ui.mode).toBe('playing');
+      expect(game.requestLock).toHaveBeenCalledOnce();
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('HUD focus prompt', () => {
+  it('does not show a click-to-lock-cursor notice', () => {
+    const hudEl = {
+      style: { display: 'block' },
+      innerHTML: '',
+      querySelector: vi.fn(() => null),
+    } as unknown as HTMLElement;
+    const ui = Object.create(UIManager.prototype) as unknown as UIManager;
+    Object.assign(ui, {
+      actionLabelText: '',
+      actionLabelUntil: 0,
+      chatMessages: [],
+      hudEl,
+      lastHudHtml: '',
+      lastOverlayBackground: '',
+      mode: 'playing',
+      overlayEl: { style: { background: '' } },
+      renderChatHistory: vi.fn(),
+    });
+    const player = {
+      hurtTimer: 0,
+      eyesInLava: false,
+      eyesInWater: false,
+      portalTimer: 0,
+      fireTicks: 0,
+      gamemode: 'creative',
+      inventory: [],
+      selectedHotbar: 0,
+      xpProgress: 0,
+    };
+
+    ui.updateHUD(player as never);
+
+    expect(hudEl.innerHTML).not.toContain('Click to lock cursor');
   });
 });

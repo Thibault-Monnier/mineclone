@@ -632,7 +632,8 @@ export class WebGLRenderer {
       params.sampleLightAt,
       skyState.fogColor,
       fogStart,
-      fogEnd
+      fogEnd,
+      [camX, camY, camZ]
     );
     if (params.playerAvatar) {
       const avatar = params.playerAvatar;
@@ -647,7 +648,8 @@ export class WebGLRenderer {
         params.sampleLightAt(avatar.x, avatar.y + 0.9, avatar.z),
         skyState.fogColor,
         fogStart,
-        fogEnd
+        fogEnd,
+        [camX, camY, camZ]
       );
     }
 

@@ -108,7 +108,7 @@ export class Chunk {
   readonly meshRevision = new Uint32Array(SUBCHUNK_COUNT);
   readonly meshUploadedSubChunks = new Uint8Array(SUBCHUNK_COUNT); // 1 = renderer has geometry for this section
   readonly blockEntities = new Map<string, BlockEntityData>();
-  private readonly skyLightValues = new Uint8Array(CHUNK_H * CHUNK_W * CHUNK_W);
+  readonly skyLightValues = new Uint8Array(CHUNK_H * CHUNK_W * CHUNK_W);
   private skyLightInitialized = false;
   modified = false;
   populated = false;

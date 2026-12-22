@@ -313,7 +313,8 @@ export class EntityRenderer {
     light: number,
     fogColor: [number, number, number],
     fogStart: number,
-    fogEnd: number
+    fogEnd: number,
+    camPos: [number, number, number]
   ): void {
     const gl = this.gl;
     gl.useProgram(this.prog);
@@ -331,7 +332,7 @@ export class EntityRenderer {
       color: [number, number, number, number],
       rotX = 0,
       pivotY = 0
-    ) => this.drawSolidBox(viewProj, this.baseMat, ox, oy, oz, sx, sy, sz, color, light, 0, fogColor, fogStart, fogEnd, rotX, pivotY);
+    ) => this.drawSolidBox(viewProj, this.baseMat, ox, oy, oz, sx, sy, sz, color, light, 0, fogColor, fogStart, fogEnd, rotX, pivotY, camPos);
     const armorColor = (itemId: number): [number, number, number, number] | null => {
       const name = getItemDef(itemId)?.name.toLowerCase() ?? '';
       if (!name) return null;
@@ -392,7 +393,7 @@ export class EntityRenderer {
     fogColor: [number, number, number],
     fogStart: number,
     fogEnd: number,
-    camPos: [number, number, number] = [0, 0, 0]
+    camPos: [number, number, number]
   ): void {
     const gl = this.gl;
 

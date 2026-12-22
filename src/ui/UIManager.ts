@@ -795,8 +795,6 @@ export class UIManager {
             this.actions.onCommand(val);
           }
           this.actions.onResume();
-        } else if (e.key === 'Escape') {
-          this.actions.onResume();
         } else if (e.key === 'ArrowUp') {
           e.preventDefault();
           if (this.chatHistoryIndex === -1) this.chatDraft = inp.value;
@@ -1920,7 +1918,7 @@ export class UIManager {
     this.tooltipEl.style.display = 'block';
   }
 
-  updateHUD(player: Player, pointerLocked = true, showCrosshair = true, attackProgress = 1): void {
+  updateHUD(player: Player, showCrosshair = true, attackProgress = 1): void {
     if (!this.hudEl || !this.overlayEl) return;
 
     // Vignette overlays
@@ -2026,11 +2024,6 @@ export class UIManager {
       hotbarHtml += `<div class="hotbar-slot${sel}"><span class="hotbar-key">${i + 1}</span>${inner}</div>`;
     }
 
-    const lockHint =
-      this.mode === 'playing' && !pointerLocked
-        ? '<div style="position:fixed;left:50%;top:calc(50% - 34px);transform:translateX(-50%);background:rgba(0,0,0,0.65);padding:3px 9px;font-size:12px;color:#ffffa0;border:1px solid #555;text-shadow:1px 1px 0 #000">Click to lock cursor</div>'
-        : '';
-
     const showCombatHud = this.mode === 'playing' && showCrosshair;
     const attackIndicator = showCombatHud
       ? `<div class="attack-cooldown" aria-hidden="true"><div class="attack-cooldown-fill" style="width:${Math.round(Math.max(0, Math.min(1, attackProgress)) * 100)}%"></div></div>`
@@ -2038,7 +2031,6 @@ export class UIManager {
     const nextHudHtml = `
       ${showCombatHud ? '<div class="crosshair"></div>' : ''}
       ${attackIndicator}
-      ${lockHint}
       <div class="hud-bottom">
         <div class="hud-item-label">${this.esc(this.actionLabelText)}</div>
         ${barsHtml}

@@ -34,5 +34,6 @@ Run the narrowest relevant tests first, then broaden verification when the chang
 ## Shared-worktree and Git workflow
 
 - Multiple agents may work in the same tree. Check `git status --short` before editing and committing; preserve unrelated and concurrent work, and coordinate before changing the same files.
-- Stage only the paths or hunks changed for the task, review `git diff --cached`, and make focused commits. Never blanket-stage or include another contributor's unreviewed changes.
+- Always commit your focused changes once verification passes instead of leaving finished work uncommitted.
+- Stage only the paths or hunks changed for the task, review `git diff --cached`, and make focused commits. Never blanket-stage or include another contributor's unreviewed changes unless the user explicitly asks to commit everything.
 - Include the Junie co-author trailer when making a commit.

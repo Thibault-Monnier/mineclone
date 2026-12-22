@@ -46,27 +46,41 @@ export function initChunkLighting(chunk: Chunk, dimension: DimensionId): void {
   for (let lz = 0; lz < 16; lz++) {
     for (let lx = 0; lx < 16; lx++) {
       let sky = isOverworld ? 15 : 0;
-      for (let y = CHUNK_H - 1; y >= 0; y--) {
-        const sy = y >> 4;
+      for (let sy = 15; sy >= 0; sy--) {
         const sc = chunk.subChunks[sy];
-        const ly = y & 15;
-        const id = sc?.getBlock(lx, ly, lz) ?? BlockId.Air;
-        if (isOverworld) {
-          const opacity = getOpacity(id);
-          sky = opacity >= 15 ? 0 : Math.max(0, sky - opacity);
-        } else {
-          sky = 0;
+        const yBase = sy << 4;
+        if (!sc) {
+          if (isOverworld) {
+            if (sky > 0) {
+              for (let ly = 15; ly >= 0; ly--) {
+                chunk.initializeSkyLight(lx, yBase + ly, lz, sky);
+              }
+            }
+          }
+          continue;
         }
-        chunk.initializeSkyLight(lx, y, lz, sky);
+        const scBlocks = sc.blocks;
+        const scLight = sc.light;
+        const colIdx = (lz << 4) | lx;
+        for (let ly = 15; ly >= 0; ly--) {
+          const y = yBase + ly;
+          const idx = (ly << 8) | colIdx;
+          const id = scBlocks[idx];
+          if (isOverworld) {
+            const opacity = id === BlockId.Air ? 0 : getOpacity(id);
+            sky = opacity >= 15 ? 0 : Math.max(0, sky - opacity);
+            chunk.skyLightValues[(y << 8) | colIdx] = sky;
+          }
 
-        if (!sc) continue;
-
-        const emit = getEmission(id, sc.getMeta(lx, ly, lz));
-        if (emit > 0) {
-          sc.setBlockLight(lx, ly, lz, emit);
-          blockQueue.push((y << 8) | (lz << 4) | lx);
-        } else {
-          sc.setBlockLight(lx, ly, lz, 0);
+          if (id === BlockId.Air) {
+            scLight[idx] = sky << 4;
+            continue;
+          }
+          const emit = getEmission(id, sc.meta[idx]);
+          scLight[idx] = (sky << 4) | emit;
+          if (emit > 0) {
+            blockQueue.push((y << 8) | colIdx);
+          }
         }
       }
     }
@@ -74,55 +88,66 @@ export function initChunkLighting(chunk: Chunk, dimension: DimensionId): void {
   chunk.finishSkyLightInitialization();
 
   // Seed sky BFS along height transitions & attenuated columns inside chunk
+  const skyVals = chunk.skyLightValues;
+  const subChunks = chunk.subChunks;
   if (isOverworld) {
     for (let lz = 0; lz < 16; lz++) {
+      const lzShift = lz << 4;
       for (let lx = 0; lx < 16; lx++) {
-        const h = chunk.getHeight(lx, lz);
+        const colIdx = lzShift | lx;
+        const h = chunk.heightMap[colIdx];
         let maxNeighborH = h;
-        if (lx > 0) maxNeighborH = Math.max(maxNeighborH, chunk.getHeight(lx - 1, lz));
-        if (lx < 15) maxNeighborH = Math.max(maxNeighborH, chunk.getHeight(lx + 1, lz));
-        if (lz > 0) maxNeighborH = Math.max(maxNeighborH, chunk.getHeight(lx, lz - 1));
-        if (lz < 15) maxNeighborH = Math.max(maxNeighborH, chunk.getHeight(lx, lz + 1));
+        if (lx > 0 && chunk.heightMap[colIdx - 1] > maxNeighborH) maxNeighborH = chunk.heightMap[colIdx - 1];
+        if (lx < 15 && chunk.heightMap[colIdx + 1] > maxNeighborH) maxNeighborH = chunk.heightMap[colIdx + 1];
+        if (lz > 0 && chunk.heightMap[colIdx - 16] > maxNeighborH) maxNeighborH = chunk.heightMap[colIdx - 16];
+        if (lz < 15 && chunk.heightMap[colIdx + 16] > maxNeighborH) maxNeighborH = chunk.heightMap[colIdx + 16];
 
         const topCheck = Math.min(CHUNK_H - 1, maxNeighborH);
         for (let y = Math.max(0, h - 1); y <= topCheck; y++) {
-          const sl = chunk.getSkyLight(lx, y, lz);
-          if (sl > 1) {
-            skyQueue.push((y << 8) | (lz << 4) | lx);
+          if (skyVals[(y << 8) | colIdx] > 1) {
+            skyQueue.push((y << 8) | colIdx);
           }
         }
         // Also seed where leaves/water attenuated skyLight above cave mouths
         for (let y = Math.max(0, h - 24); y < h; y++) {
-          const sl = chunk.getSkyLight(lx, y, lz);
+          const sl = skyVals[(y << 8) | colIdx];
           if (sl > 1 && sl < 15) {
-            skyQueue.push((y << 8) | (lz << 4) | lx);
+            skyQueue.push((y << 8) | colIdx);
           }
         }
       }
     }
 
-    // BFS Skylight inside chunk
+    // BFS Skylight inside chunk (direct array reads, unrolled neighbor checks)
     let head = 0;
+    const dxArr = [1, -1, 0, 0, 0, 0];
+    const dyArr = [0, 0, 1, -1, 0, 0];
+    const dzArr = [0, 0, 0, 0, 1, -1];
     while (head < skyQueue.length) {
       const packed = skyQueue[head++];
       const lx = packed & 15;
       const lz = (packed >> 4) & 15;
       const y = packed >> 8;
-      const cur = chunk.getSkyLight(lx, y, lz);
+      const cur = skyVals[packed];
       if (cur <= 1) continue;
 
-      for (const [dx, dy, dz] of DIRS) {
-        const nx = lx + dx;
-        const ny = y + dy;
-        const nz = lz + dz;
-        if (nx < 0 || nx >= 16 || nz < 0 || nz >= 16 || ny < 0 || ny >= CHUNK_H) continue;
-        const nid = chunk.getBlock(nx, ny, nz);
-        const op = Math.max(1, getOpacity(nid));
-        const nextVal = cur === 15 && dy === -1 && getOpacity(nid) === 0 ? 15 : cur - op;
-        if (nextVal > chunk.getSkyLight(nx, ny, nz)) {
-          chunk.setSkyLight(nx, ny, nz, nextVal);
+      for (let d = 0; d < 6; d++) {
+        const nx = lx + dxArr[d];
+        const ny = y + dyArr[d];
+        const nz = lz + dzArr[d];
+        if ((nx | nz) < 0 || nx >= 16 || nz >= 16 || ny < 0 || ny >= CHUNK_H) continue;
+        const nIdx = (ny << 8) | (nz << 4) | nx;
+        const nsc = subChunks[ny >> 4];
+        const localIdx = ((ny & 15) << 8) | (nz << 4) | nx;
+        const nid = nsc ? nsc.blocks[localIdx] : BlockId.Air;
+        const op = nid === BlockId.Air ? 0 : getOpacity(nid);
+        const nextVal = cur === 15 && d === 3 && op === 0 ? 15 : cur - (op > 1 ? op : 1);
+        if (nextVal > skyVals[nIdx]) {
+          skyVals[nIdx] = nextVal;
+          const targetSc = nsc ?? chunk.getOrCreateSubChunk(ny >> 4, 0);
+          targetSc.light[localIdx] = (nextVal << 4) | (targetSc.light[localIdx] & 0x0f);
           if (nextVal > 1) {
-            skyQueue.push((ny << 8) | (nz << 4) | nx);
+            skyQueue.push(nIdx);
           }
         }
       }
@@ -165,6 +190,7 @@ export function initChunkLighting(chunk: Chunk, dimension: DimensionId): void {
 export function stitchChunkBorderLighting(world: WorldAccess, chunk: Chunk, dimension: DimensionId): void {
   const baseX = chunk.cx * 16;
   const baseZ = chunk.cz * 16;
+  const isOverworld = dimension === 'overworld';
   const skyQueue: Array<[number, number, number]> = [];
   const blockQueue: Array<[number, number, number]> = [];
   const edges = [
@@ -174,40 +200,64 @@ export function stitchChunkBorderLighting(world: WorldAccess, chunk: Chunk, dime
     { lx: 0, lz: 15, dx: 0, dz: 1, horizontal: false },
   ] as const;
 
-  const seedTransfer = (source: [number, number, number], target: [number, number, number]): void => {
-    if (dimension === 'overworld') {
-      const sourceSky = world.getSkyLight(...source);
-      if (sourceSky > 1) {
-        const opacity = getOpacity(world.getBlock(...target));
-        if (sourceSky - Math.max(1, opacity) > world.getSkyLight(...target)) skyQueue.push(source);
-      }
-    }
-    const sourceBlock = world.getBlockLight(...source);
-    if (sourceBlock > 1) {
-      const opacity = getOpacity(world.getBlock(...target));
-      if (sourceBlock - Math.max(1, opacity) > world.getBlockLight(...target)) blockQueue.push(source);
-    }
-  };
-
   for (const edge of edges) {
+    const ncx = chunk.cx + edge.dx;
+    const ncz = chunk.cz + edge.dz;
+    const neighbor = world.getChunk(ncx, ncz);
+    if (!neighbor?.lit) continue;
+
     for (let i = 0; i < 16; i++) {
       const lx = edge.horizontal ? edge.lx : i;
       const lz = edge.horizontal ? i : edge.lz;
+      const nlx = edge.horizontal ? (edge.dx > 0 ? 0 : 15) : i;
+      const nlz = edge.horizontal ? i : (edge.dz > 0 ? 0 : 15);
       const wx = baseX + lx;
       const wz = baseZ + lz;
-      const target: [number, number] = [wx + edge.dx, wz + edge.dz];
-      if (!world.getChunk(target[0] >> 4, target[1] >> 4)?.lit) continue;
+      const nwx = wx + edge.dx;
+      const nwz = wz + edge.dz;
+      const maxH = Math.max(chunk.getHeight(lx, lz), neighbor.getHeight(nlx, nlz));
 
-      for (let y = 0; y < CHUNK_H; y++) {
-        const source = [wx, y, wz] as [number, number, number];
-        const outside = [target[0], y, target[1]] as [number, number, number];
-        seedTransfer(source, outside);
-        seedTransfer(outside, source);
+      for (let sy = 0; sy < 16; sy++) {
+        const sc = chunk.subChunks[sy];
+        const nsc = neighbor.subChunks[sy];
+        const yBase = sy << 4;
+        if (!sc && !nsc && (!isOverworld || yBase >= maxH)) continue;
+
+        for (let ly = 0; ly < 16; ly++) {
+          const y = yBase + ly;
+          if (isOverworld && (sc || nsc || y < maxH)) {
+            const sSky = sc ? sc.getSkyLight(lx, ly, lz) : chunk.getSkyLight(lx, y, lz);
+            const nSky = nsc ? nsc.getSkyLight(nlx, ly, nlz) : neighbor.getSkyLight(nlx, y, nlz);
+            if (sSky > nSky + 1) {
+              const nid = nsc ? nsc.getBlock(nlx, ly, nlz) : BlockId.Air;
+              const op = nid === BlockId.Air ? 0 : getOpacity(nid);
+              if (sSky - (op > 1 ? op : 1) > nSky) skyQueue.push([wx, y, wz]);
+            } else if (nSky > sSky + 1) {
+              const sid = sc ? sc.getBlock(lx, ly, lz) : BlockId.Air;
+              const op = sid === BlockId.Air ? 0 : getOpacity(sid);
+              if (nSky - (op > 1 ? op : 1) > sSky) skyQueue.push([nwx, y, nwz]);
+            }
+          }
+
+          if (sc || nsc) {
+            const sBlk = sc ? sc.getBlockLight(lx, ly, lz) : 0;
+            const nBlk = nsc ? nsc.getBlockLight(nlx, ly, nlz) : 0;
+            if (sBlk > nBlk + 1) {
+              const nid = nsc ? nsc.getBlock(nlx, ly, nlz) : BlockId.Air;
+              const op = nid === BlockId.Air ? 0 : getOpacity(nid);
+              if (sBlk - (op > 1 ? op : 1) > nBlk) blockQueue.push([wx, y, wz]);
+            } else if (nBlk > sBlk + 1) {
+              const sid = sc ? sc.getBlock(lx, ly, lz) : BlockId.Air;
+              const op = sid === BlockId.Air ? 0 : getOpacity(sid);
+              if (nBlk - (op > 1 ? op : 1) > sBlk) blockQueue.push([nwx, y, nwz]);
+            }
+          }
+        }
       }
     }
   }
 
-  if (dimension === 'overworld' && skyQueue.length > 0) {
+  if (isOverworld && skyQueue.length > 0) {
     propagateSkyLightBFS(world, skyQueue);
   }
   if (blockQueue.length > 0) {

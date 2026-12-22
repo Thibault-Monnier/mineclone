@@ -30,7 +30,7 @@ import { WebGLRenderer } from './render/WebGLRenderer';
 import { WeatherType } from './render/SkyRenderer';
 import { WorldMetadata, WorldStorage } from './storage/WorldStorage';
 import { ItemIconRenderer } from './ui/ItemIconRenderer';
-import { GameOptions, UIManager, getBlockTargetDebugLabel } from './ui/UIManager';
+import { GameOptions, UIManager, getBlockTargetDebugLabel, type ScreenMode } from './ui/UIManager';
 import { getCameraPose, nextCameraMode, type CameraMode } from './render/Camera';
 import { DimensionId } from './world/Chunk';
 import { WorldType } from './world/WorldGen';
@@ -83,6 +83,12 @@ export function rayAabbDistance(origin: RayPoint, direction: RayPoint, box: RayB
 
 export function normalizeGiveItemKey(key: string): string {
   return key.trim().toLowerCase().replace(/^minecraft:/, '');
+}
+
+const SIMULATION_PAUSED_MODES = new Set<ScreenMode>(['pause', 'options', 'death', 'chat']);
+
+export function getRenderInterpolationAlpha(mode: ScreenMode, tickAccumulator: number): number {
+  return tickAccumulator / 0.05;
 }
 
 export class Game {
@@ -520,6 +526,7 @@ export class Game {
   requestLock(): void {
     this.sound.unlock();
     if (document.pointerLockElement !== this.canvas && this.ui.mode === 'playing') {
+      this.canvas.tabIndex = 0;
       this.canvas.focus?.();
       try {
         const res = this.canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
@@ -616,29 +623,16 @@ export class Game {
 
     window.addEventListener('keydown', (e) => {
       this.sound.unlock();
-      if (this.ui.mode === 'chat') return;
       const activeTag = document.activeElement?.tagName;
-      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
-        if (e.code !== 'Escape') return;
-        (document.activeElement as HTMLElement).blur();
-      }
-
-      if (e.code === 'F3') {
-        e.preventDefault();
-        this.f3Pressed = true;
-        this.f3ComboUsed = false;
-        return;
-      }
-      if (this.f3Pressed && e.code === 'KeyG') {
-        e.preventDefault();
-        this.f3ComboUsed = true;
-        this.showChunkBorders = !this.showChunkBorders;
-        this.ui.addChatMessage(`Chunk borders: ${this.showChunkBorders ? 'Shown' : 'Hidden'}`);
-        return;
-      }
-
       if (e.code === 'Escape') {
-        if (this.ui.mode === 'options') {
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+          (document.activeElement as HTMLElement).blur();
+        }
+        if (this.ui.mode === 'chat') {
+          e.preventDefault();
+          void this.ui.setMode('playing', this.player);
+          this.requestLock();
+        } else if (this.ui.mode === 'options') {
           e.preventDefault();
           void this.ui.setMode(this.currentWorldMeta ? 'pause' : 'title', this.player);
         } else if (this.ui.isContainerOpen()) {
@@ -660,6 +654,25 @@ export class Game {
           e.preventDefault();
           void this.ui.setMode('title');
         }
+        return;
+      }
+
+      if (this.ui.mode === 'chat') return;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+        return;
+      }
+
+      if (e.code === 'F3') {
+        e.preventDefault();
+        this.f3Pressed = true;
+        this.f3ComboUsed = false;
+        return;
+      }
+      if (this.f3Pressed && e.code === 'KeyG') {
+        e.preventDefault();
+        this.f3ComboUsed = true;
+        this.showChunkBorders = !this.showChunkBorders;
+        this.ui.addChatMessage(`Chunk borders: ${this.showChunkBorders ? 'Shown' : 'Hidden'}`);
         return;
       }
 
@@ -1577,7 +1590,7 @@ export class Game {
       void this.saveCurrentWorld().catch((error) => this.reportStorageError('auto-save', error));
     }
 
-    if (this.ui.mode === 'pause' || this.ui.mode === 'options' || this.ui.mode === 'death' || this.ui.mode === 'chat') {
+    if (SIMULATION_PAUSED_MODES.has(this.ui.mode)) {
       return;
     }
 
@@ -1711,7 +1724,7 @@ export class Game {
       this.tickAccumulator -= 0.05;
       steps++;
     }
-    const alpha = this.tickAccumulator / 0.05;
+    const alpha = getRenderInterpolationAlpha(this.ui.mode, this.tickAccumulator);
 
     // Update target raycast
     if (this.ui.mode === 'playing') {
@@ -1881,7 +1894,6 @@ export class Game {
     const attackProgress = clamp(1 - this.attackCooldown / getAttackCooldownTicks(heldId), 0, 1);
     this.ui.updateHUD(
       this.player,
-      document.pointerLockElement === this.canvas,
       this.cameraMode === 'first-person',
       attackProgress
     );

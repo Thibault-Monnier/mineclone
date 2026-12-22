@@ -70,11 +70,9 @@ const G2 = (3.0 - Math.sqrt(3.0)) / 6.0;
 const F3 = 1.0 / 3.0;
 const G3 = 1.0 / 6.0;
 
-const GRAD3: ReadonlyArray<[number, number, number]> = [
-  [1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0],
-  [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1],
-  [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1],
-];
+const GRAD3X = new Int8Array([1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0]);
+const GRAD3Y = new Int8Array([1, 1, -1, -1, 0, 0, 0, 0, 1, -1, 1, -1]);
+const GRAD3Z = new Int8Array([0, 0, 0, 0, 1, 1, -1, -1, 1, 1, -1, -1]);
 const INV_SQRT2 = 1 / Math.sqrt(2);
 const GRAD2: ReadonlyArray<[number, number]> = [
   [INV_SQRT2, INV_SQRT2], [-INV_SQRT2, INV_SQRT2],
@@ -200,40 +198,38 @@ export class NoiseSampler {
     const y3 = y0 - 1.0 + 3.0 * G3;
     const z3 = z0 - 1.0 + 3.0 * G3;
 
+    const perm = this.perm;
+    const permMod12 = this.permMod12;
     const ii = i & 255;
     const jj = j & 255;
     const kk = k & 255;
-    const gi0 = this.permMod12[ii + this.perm[jj + this.perm[kk]]];
-    const gi1 = this.permMod12[ii + i1 + this.perm[jj + j1 + this.perm[kk + k1]]];
-    const gi2 = this.permMod12[ii + i2 + this.perm[jj + j2 + this.perm[kk + k2]]];
-    const gi3 = this.permMod12[ii + 1 + this.perm[jj + 1 + this.perm[kk + 1]]];
+    const gi0 = permMod12[ii + perm[jj + perm[kk]]];
+    const gi1 = permMod12[ii + i1 + perm[jj + j1 + perm[kk + k1]]];
+    const gi2 = permMod12[ii + i2 + perm[jj + j2 + perm[kk + k2]]];
+    const gi3 = permMod12[ii + 1 + perm[jj + 1 + perm[kk + 1]]];
 
     let t0 = 0.6 - x0 * x0 - y0 * y0 - z0 * z0;
     if (t0 >= 0) {
       t0 *= t0;
-      const g = GRAD3[gi0];
-      n0 = t0 * t0 * (g[0] * x0 + g[1] * y0 + g[2] * z0);
+      n0 = t0 * t0 * (GRAD3X[gi0] * x0 + GRAD3Y[gi0] * y0 + GRAD3Z[gi0] * z0);
     }
 
     let t1 = 0.6 - x1 * x1 - y1 * y1 - z1 * z1;
     if (t1 >= 0) {
       t1 *= t1;
-      const g = GRAD3[gi1];
-      n1 = t1 * t1 * (g[0] * x1 + g[1] * y1 + g[2] * z1);
+      n1 = t1 * t1 * (GRAD3X[gi1] * x1 + GRAD3Y[gi1] * y1 + GRAD3Z[gi1] * z1);
     }
 
     let t2 = 0.6 - x2 * x2 - y2 * y2 - z2 * z2;
     if (t2 >= 0) {
       t2 *= t2;
-      const g = GRAD3[gi2];
-      n2 = t2 * t2 * (g[0] * x2 + g[1] * y2 + g[2] * z2);
+      n2 = t2 * t2 * (GRAD3X[gi2] * x2 + GRAD3Y[gi2] * y2 + GRAD3Z[gi2] * z2);
     }
 
     let t3 = 0.6 - x3 * x3 - y3 * y3 - z3 * z3;
     if (t3 >= 0) {
       t3 *= t3;
-      const g = GRAD3[gi3];
-      n3 = t3 * t3 * (g[0] * x3 + g[1] * y3 + g[2] * z3);
+      n3 = t3 * t3 * (GRAD3X[gi3] * x3 + GRAD3Y[gi3] * y3 + GRAD3Z[gi3] * z3);
     }
 
     return 48.0 * (n0 + n1 + n2 + n3);

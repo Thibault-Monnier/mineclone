@@ -33,6 +33,14 @@ export class WorldGenerator {
   private readonly nNetherFloor: NoiseSampler;
   private readonly nNetherCeiling: NoiseSampler;
   private readonly nNetherOre: NoiseSampler;
+  // Reusable 4x4x4 coarse lattice buffers (5x5x65 = 1625 floats each) for Overworld caves & rock
+  private readonly caveAGrid = new Float32Array(5 * 5 * 65);
+  private readonly caveBGrid = new Float32Array(5 * 5 * 65);
+  private readonly caveRoomGrid = new Float32Array(5 * 5 * 16);
+  private readonly rockGrid = new Float32Array(5 * 5 * 65);
+  private readonly colHeights = new Uint16Array(256);
+  private readonly colBiomes = new Uint8Array(256);
+  private readonly colAquifers = new Int16Array(256);
 
   constructor(seedInput: string | number, worldType: WorldType = 'default') {
     this.seed = hashSeed(seedInput);
@@ -177,94 +185,176 @@ export class WorldGenerator {
     }
   }
 
+  private sampleGrid3D(grid: Float32Array, lx: number, y: number, lz: number, gyCount: number): number {
+    const gx = lx >> 2;
+    const gz = lz >> 2;
+    const gy = y >> 2;
+    const tx = (lx & 3) * 0.25;
+    const tz = (lz & 3) * 0.25;
+    const ty = (y & 3) * 0.25;
+    const sy = gyCount;
+    const sx = 5 * sy;
+    const i000 = gx * sx + gz * sy + gy;
+    const i100 = i000 + sx;
+    const i010 = i000 + sy;
+    const i110 = i100 + sy;
+    const c00 = grid[i000] + (grid[i100] - grid[i000]) * tx;
+    const c10 = grid[i010] + (grid[i110] - grid[i010]) * tx;
+    const c01 = grid[i000 + 1] + (grid[i100 + 1] - grid[i000 + 1]) * tx;
+    const c11 = grid[i010 + 1] + (grid[i110 + 1] - grid[i010 + 1]) * tx;
+    const c0 = c00 + (c10 - c00) * tz;
+    const c1 = c01 + (c11 - c01) * tz;
+    return c0 + (c1 - c0) * ty;
+  }
+
   private generateOverworld(chunk: Chunk): void {
     const baseX = chunk.cx * 16;
     const baseZ = chunk.cz * 16;
-    const heights = new Uint16Array(256);
+    const heights = this.colHeights;
+    const biomes = this.colBiomes;
+    const aquifers = this.colAquifers;
 
-    // 1. Base Terrain, Biomes, Caves, Ores
+    let maxH = SEA_LEVEL;
     for (let lz = 0; lz < 16; lz++) {
       const wz = baseZ + lz;
       for (let lx = 0; lx < 16; lx++) {
         const wx = baseX + lx;
+        const idx = (lz << 4) | lx;
         const { biome, height } = this.sampleOverworldColumn(wx, wz);
-        const aquiferLevel = SEA_LEVEL - 6 + Math.round(this.nRiver.noise2D(wx * 0.006, wz * 0.006) * 6);
+        heights[idx] = height;
+        biomes[idx] = biome;
+        aquifers[idx] = SEA_LEVEL - 6 + Math.round(this.nRiver.noise2D(wx * 0.006, wz * 0.006) * 6);
         chunk.setBiome(lx, lz, biome);
-        heights[(lz << 4) | lx] = height;
+        if (height > maxH) maxH = height;
+      }
+    }
 
-        // Bedrock 0..4
-        chunk.setBlock(lx, 0, lz, BlockId.Bedrock);
-        for (let y = 1; y <= 4; y++) {
-          if ((hashCoord3D(this.seed, wx, y, wz) % (y + 1)) === 0) {
-            chunk.setBlock(lx, y, lz, BlockId.Bedrock);
-          } else {
-            chunk.setBlock(lx, y, lz, BlockId.Stone);
+    // Fill coarse 4x4x4 world-aligned noise lattices for deterministic, fast cave & rock sampling
+    const gyCount = Math.min(65, (maxH >> 2) + 2);
+    const roomGyCount = Math.min(16, gyCount);
+    const caveAGrid = this.caveAGrid;
+    const caveBGrid = this.caveBGrid;
+    const caveRoomGrid = this.caveRoomGrid;
+    const rockGrid = this.rockGrid;
+
+    for (let gx = 0; gx < 5; gx++) {
+      const wx = baseX + (gx << 2);
+      const sx = gx * 5 * gyCount;
+      const rsx = gx * 5 * roomGyCount;
+      for (let gz = 0; gz < 5; gz++) {
+        const wz = baseZ + (gz << 2);
+        const sz = sx + gz * gyCount;
+        const rsz = rsx + gz * roomGyCount;
+        for (let gy = 0; gy < gyCount; gy++) {
+          const y = gy << 2;
+          const idx = sz + gy;
+          caveAGrid[idx] = this.nCaveA.noise3D(wx * 0.032, y * 0.045, wz * 0.032);
+          caveBGrid[idx] = this.nCaveB.noise3D(wx * 0.032 + 100, y * 0.045, wz * 0.032 - 100);
+          rockGrid[idx] = this.nRock.noise3D(wx * 0.06, y * 0.06, wz * 0.06);
+          if (gy < roomGyCount) {
+            caveRoomGrid[rsz + gy] = this.nCaveRoom.noise3D(wx * 0.017, y * 0.023, wz * 0.017);
           }
+        }
+      }
+    }
+
+    // Pre-allocate needed subchunks once so the inner loop writes directly into Uint16Array
+    const maxSy = Math.max(SEA_LEVEL, maxH) >> 4;
+    const subChunks = chunk.subChunks;
+    for (let sy = 0; sy <= maxSy; sy++) {
+      if (!subChunks[sy]) chunk.getOrCreateSubChunk(sy, 15);
+    }
+
+    // 1. Base Terrain, Biomes, Caves, Ores
+    for (let lz = 0; lz < 16; lz++) {
+      const wz = baseZ + lz;
+      const lzShift = lz << 4;
+      for (let lx = 0; lx < 16; lx++) {
+        const wx = baseX + lx;
+        const idx = lzShift | lx;
+        const biome = biomes[idx] as BiomeId;
+        const height = heights[idx];
+        const aquiferLevel = aquifers[idx];
+        const sc0 = subChunks[0]!;
+
+        // Bedrock 0..4 (always in subchunk 0)
+        sc0.blocks[idx] = BlockId.Bedrock;
+        sc0.nonAirCount++;
+        for (let y = 1; y <= 4; y++) {
+          const bId = (hashCoord3D(this.seed, wx, y, wz) % (y + 1)) === 0 ? BlockId.Bedrock : BlockId.Stone;
+          sc0.blocks[(y << 8) | idx] = bId;
+          sc0.nonAirCount++;
         }
 
         const topLimit = Math.max(height, SEA_LEVEL);
         for (let y = 5; y <= topLimit; y++) {
+          let blockId = 0;
           // Carve caves below height
           if (y <= height && y > 4) {
-            const cA = this.nCaveA.noise3D(wx * 0.032, y * 0.045, wz * 0.032);
-            const cB = this.nCaveB.noise3D(wx * 0.032 + 100, y * 0.045, wz * 0.032 - 100);
-            const isTunnel = Math.abs(cA) < 0.075 && Math.abs(cB) < 0.075;
-            const cRoom = y < 58 ? this.nCaveRoom.noise3D(wx * 0.017, y * 0.023, wz * 0.017) : -1;
-            const isChamber = cRoom > 0.57;
+            const cA = this.sampleGrid3D(caveAGrid, lx, y, lz, gyCount);
+            const isTunnel = cA > -0.075 && cA < 0.075 && Math.abs(this.sampleGrid3D(caveBGrid, lx, y, lz, gyCount)) < 0.075;
+            const isChamber = !isTunnel && y < 58 && this.sampleGrid3D(caveRoomGrid, lx, y, lz, roomGyCount) > 0.57;
             if (isTunnel || isChamber) {
               // Avoid draining ocean directly through roof
               if (!(y >= height - 3 && height < SEA_LEVEL)) {
                 if (y <= 10) {
-                  chunk.setBlock(lx, y, lz, BlockId.Lava, 0);
+                  blockId = BlockId.Lava;
+                } else if (y <= aquiferLevel && y < SEA_LEVEL - 6) {
+                  blockId = BlockId.Water;
+                } else {
                   continue;
                 }
-                if (y <= aquiferLevel && y < SEA_LEVEL - 6) {
-                  chunk.setBlock(lx, y, lz, BlockId.Water, 0);
-                  continue;
-                }
-                continue;
               }
             }
           }
 
-          if (y > height) {
-            // Water fill up to sea level
-            if (y === SEA_LEVEL && biome === BiomeId.SnowyPlains) {
-              chunk.setBlock(lx, y, lz, BlockId.Ice);
+          if (blockId === 0) {
+            if (y > height) {
+              // Water fill up to sea level
+              blockId = y === SEA_LEVEL && biome === BiomeId.SnowyPlains ? BlockId.Ice : BlockId.Water;
             } else {
-              chunk.setBlock(lx, y, lz, BlockId.Water, 0);
+              // Surface & Subsurface layering
+              const depthFromSurface = height - y;
+              if (depthFromSurface === 0) {
+                if (height < SEA_LEVEL - 1) {
+                  const bedHash = hashCoord2D(this.seed + 99, wx, wz) & 15;
+                  blockId = bedHash < 3 ? BlockId.Clay : bedHash < 7 ? BlockId.Gravel : BlockId.Sand;
+                } else if (biome === BiomeId.Desert || biome === BiomeId.Beach) {
+                  blockId = BlockId.Sand;
+                } else if (biome === BiomeId.Mountains && height >= 112) {
+                  blockId = height >= 122 ? BlockId.SnowBlock : BlockId.Stone;
+                } else if (biome === BiomeId.Taiga && (hashCoord2D(this.seed + 31, wx, wz) & 7) === 0) {
+                  blockId = BlockId.Podzol;
+                } else {
+                  blockId = BlockId.GrassBlock;
+                }
+              } else if (depthFromSurface <= 3) {
+                if (biome === BiomeId.Desert || biome === BiomeId.Beach) {
+                  blockId = depthFromSurface <= 2 ? BlockId.Sand : BlockId.Sandstone;
+                } else if (biome === BiomeId.Mountains && height >= 112) {
+                  blockId = BlockId.Stone;
+                } else if (height < SEA_LEVEL - 1) {
+                  blockId = BlockId.Sand;
+                } else {
+                  blockId = BlockId.Dirt;
+                }
+              } else {
+                const rock = this.sampleGrid3D(rockGrid, lx, y, lz, gyCount);
+                if (rock > 0.64) blockId = BlockId.Granite;
+                else if (rock < -0.64) blockId = BlockId.Diorite;
+                else if (Math.abs(rock) < 0.05) blockId = BlockId.Andesite;
+                else if (y > 20 && (hashCoord3D(this.seed + 2222, wx, y, wz) & 7) === 4 && Math.abs(this.nGravel.noise3D(wx * 0.16, y * 0.16, wz * 0.16)) < 0.03) {
+                  blockId = BlockId.Gravel;
+                } else {
+                  blockId = BlockId.Stone;
+                }
+              }
             }
-            continue;
           }
 
-          // Surface & Subsurface layering
-          const depthFromSurface = height - y;
-          if (depthFromSurface === 0) {
-            if (height < SEA_LEVEL - 1) {
-              const bedHash = hashCoord2D(this.seed + 99, wx, wz) & 15;
-              chunk.setBlock(lx, y, lz, bedHash < 3 ? BlockId.Clay : bedHash < 7 ? BlockId.Gravel : BlockId.Sand);
-            } else if (biome === BiomeId.Desert || biome === BiomeId.Beach) {
-              chunk.setBlock(lx, y, lz, BlockId.Sand);
-            } else if (biome === BiomeId.Mountains && height >= 112) {
-              chunk.setBlock(lx, y, lz, height >= 122 ? BlockId.SnowBlock : BlockId.Stone);
-            } else if (biome === BiomeId.Taiga && (hashCoord2D(this.seed + 31, wx, wz) & 7) === 0) {
-              chunk.setBlock(lx, y, lz, BlockId.Podzol);
-            } else {
-              chunk.setBlock(lx, y, lz, BlockId.GrassBlock);
-            }
-          } else if (depthFromSurface <= 3) {
-            if (biome === BiomeId.Desert || biome === BiomeId.Beach) {
-              chunk.setBlock(lx, y, lz, depthFromSurface <= 2 ? BlockId.Sand : BlockId.Sandstone);
-            } else if (biome === BiomeId.Mountains && height >= 112) {
-              chunk.setBlock(lx, y, lz, BlockId.Stone);
-            } else if (height < SEA_LEVEL - 1) {
-              chunk.setBlock(lx, y, lz, BlockId.Sand);
-            } else {
-              chunk.setBlock(lx, y, lz, BlockId.Dirt);
-            }
-          } else {
-            chunk.setBlock(lx, y, lz, this.pickUndergroundStoneOrOre(wx, y, wz));
-          }
+          const sc = subChunks[y >> 4]!;
+          sc.blocks[((y & 15) << 8) | idx] = blockId;
+          sc.nonAirCount++;
         }
 
         // Surface snow layer in cold biomes
@@ -275,6 +365,7 @@ export class WorldGenerator {
         }
       }
     }
+    for (let sy = 0; sy <= maxSy; sy++) chunk.markSubChunkDirty(sy);
 
     this.placeOreVeins(chunk);
     this.populateCaveMushrooms(chunk);
@@ -352,7 +443,7 @@ export class WorldGenerator {
         if (chunk.getBiome(lx, lz) !== BiomeId.Swamp) continue;
         const wx = chunk.cx * 16 + lx;
         const wz = chunk.cz * 16 + lz;
-        const surfaceY = this.sampleOverworldColumn(wx, wz).height;
+        const surfaceY = heights[(lz << 4) | lx];
         const floor = chunk.getBlock(lx, surfaceY, lz);
         if (
           (floor === BlockId.GrassBlock || floor === BlockId.Dirt) &&
@@ -371,18 +462,6 @@ export class WorldGenerator {
       if (col.height < wy) return true;
     }
     return false;
-  }
-
-  private pickUndergroundStoneOrOre(wx: number, y: number, wz: number): BlockId {
-    const h = hashCoord3D(this.seed + 2222, wx, y, wz);
-    const rock = this.nRock.noise3D(wx * 0.06, y * 0.06, wz * 0.06);
-    if (rock > 0.64) return BlockId.Granite;
-    if (rock < -0.64) return BlockId.Diorite;
-    if (Math.abs(rock) < 0.05) return BlockId.Andesite;
-    if (y > 20 && Math.abs(this.nGravel.noise3D(wx * 0.16, y * 0.16, wz * 0.16)) < 0.03 && (h & 7) === 4) {
-      return BlockId.Gravel;
-    }
-    return BlockId.Stone;
   }
 
   private placeOreVeins(chunk: Chunk, hostBlock = BlockId.Stone): void {
@@ -442,33 +521,40 @@ export class WorldGenerator {
   }
 
   private populateCaveMushrooms(chunk: Chunk): void {
-    const roofed = new Uint8Array(256 * CHUNK_H);
-    for (let lz = 0; lz < 16; lz++) {
-      for (let lx = 0; lx < 16; lx++) {
-        let hasOpaqueRoof = false;
-        for (let y = CHUNK_H - 1; y >= 0; y--) {
-          const index = (y << 8) | (lz << 4) | lx;
-          roofed[index] = hasOpaqueRoof ? 1 : 0;
-          if (getBlockDef(chunk.getBlock(lx, y, lz)).lightOpacity >= 15) hasOpaqueRoof = true;
-        }
-      }
-    }
+    const baseX = chunk.cx * 16;
+    const baseZ = chunk.cz * 16;
+    const salt = this.seed + 2929;
+    const subChunks = chunk.subChunks;
 
     for (let lz = 0; lz < 16; lz++) {
+      const wz = baseZ + lz;
       for (let lx = 0; lx < 16; lx++) {
-        const biome = chunk.getBiome(lx, lz);
-        for (let y = 6; y < 120; y++) {
-          if (!roofed[(y << 8) | (lz << 4) | lx] || chunk.getBlock(lx, y, lz) !== BlockId.Air) continue;
-          const below = chunk.getBlock(lx, y - 1, lz);
-          if (!getBlockDef(below).isSolid) continue;
-          const wx = chunk.cx * 16 + lx;
-          const wz = chunk.cz * 16 + lz;
-          const hash = hashCoord3D(this.seed + 2929, wx, y, wz);
-          if ((hash & 4095) !== 0) continue;
-          const mushroom = biome === BiomeId.Swamp || (hash & 1) === 0
-            ? BlockId.MushroomBrown
-            : BlockId.MushroomRed;
-          chunk.setBlock(lx, y, lz, mushroom);
+        const wx = baseX + lx;
+        let hasOpaqueRoof = false;
+        let biome = -1;
+        for (let sy = 15; sy >= 0; sy--) {
+          const sc = subChunks[sy];
+          if (!sc) continue;
+          const yBase = sy << 4;
+          for (let ly = 15; ly >= 0; ly--) {
+            const y = yBase + ly;
+            const id = sc.getBlock(lx, ly, lz);
+            if (id !== BlockId.Air) {
+              if (!hasOpaqueRoof && getBlockDef(id).lightOpacity >= 15) hasOpaqueRoof = true;
+              continue;
+            }
+            if (!hasOpaqueRoof || y < 6 || y >= 120) continue;
+            const hash = hashCoord3D(salt, wx, y, wz);
+            if ((hash & 4095) !== 0) continue;
+            const below = chunk.getBlock(lx, y - 1, lz);
+            if (below === BlockId.Air || !getBlockDef(below).isSolid) continue;
+            if (biome === -1) biome = chunk.getBiome(lx, lz);
+            const mushroom = biome === BiomeId.Swamp || (hash & 1) === 0
+              ? BlockId.MushroomBrown
+              : BlockId.MushroomRed;
+            sc.setBlock(lx, ly, lz, mushroom, 0);
+            chunk.markSubChunkDirty(sy);
+          }
         }
       }
     }
