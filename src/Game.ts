@@ -1063,6 +1063,7 @@ export class Game {
       if (blockId === BlockId.Bed) {
         if (this.world.dimension !== 'overworld') {
           this.world.setBlock(wx, wy, wz, BlockId.Air, 0);
+          this.flushPlacedBlockMesh(wx, wy, wz);
           this.world.explode(wx + 0.5, wy + 0.5, wz + 0.5, 5, this.player);
           this.placeCooldown = 8;
           return;
@@ -1084,6 +1085,7 @@ export class Game {
       }
       if (blockId === BlockId.Tnt && held?.id === ItemId.FlintAndSteel) {
         this.world.setBlock(wx, wy, wz, BlockId.Air, 0);
+        this.flushPlacedBlockMesh(wx, wy, wz);
         this.world.spawnPrimedTnt(wx, wy, wz, 80);
         this.player.damageHeldTool(1);
         this.placeCooldown = 5;
@@ -1109,6 +1111,7 @@ export class Game {
         // Hoe -> Farmland
         if (this.world.getBlock(wx, wy + 1, wz) === BlockId.Air) {
           this.world.setBlock(wx, wy, wz, BlockId.Farmland, 0);
+          this.flushPlacedBlockMesh(wx, wy, wz);
           this.player.damageHeldTool(1);
           this.sound.playMaterial('dirt', 'place');
           this.placeCooldown = 4;
@@ -1144,6 +1147,7 @@ export class Game {
       if (fluidHit && isFluidBlock(fluidHit.blockId) && (fluidHit.meta & 7) === 0) {
         const filled = fluidHit.blockId === BlockId.Water ? ItemId.WaterBucket : ItemId.LavaBucket;
         this.world.setBlock(fluidHit.wx, fluidHit.wy, fluidHit.wz, BlockId.Air, 0);
+        this.flushPlacedBlockMesh(fluidHit.wx, fluidHit.wy, fluidHit.wz);
         if (this.player.gamemode === 'survival') {
           if (held.count > 1) {
             held.count -= 1;
@@ -1173,6 +1177,7 @@ export class Game {
       }
       if (!getBlockDef(this.world.getBlock(prevX, prevY, prevZ)).isReplaceable) return;
       this.world.setBlock(prevX, prevY, prevZ, fluidId, 0);
+      this.flushPlacedBlockMesh(prevX, prevY, prevZ);
       if (this.player.gamemode === 'survival') {
         this.player.inventory[this.player.selectedHotbar] = { id: ItemId.Bucket, count: 1 };
       }
@@ -1189,6 +1194,7 @@ export class Game {
           const below = this.world.getBlock(prevX, prevY - 1, prevZ);
           if (!isBlockSolidAt(below, this.world.getMeta(prevX, prevY - 1, prevZ))) return;
           this.world.setBlock(prevX, prevY, prevZ, BlockId.Fire, 0);
+          this.flushPlacedBlockMesh(prevX, prevY, prevZ);
         } else {
           this.sound.playNamed('portal');
         }
@@ -1227,6 +1233,7 @@ export class Game {
       );
       if (fluidHit && fluidHit.blockId === BlockId.Water && this.world.getBlock(fluidHit.wx, fluidHit.wy + 1, fluidHit.wz) === BlockId.Air) {
         this.world.setBlock(fluidHit.wx, fluidHit.wy + 1, fluidHit.wz, BlockId.LilyPad, 0);
+        this.flushPlacedBlockMesh(fluidHit.wx, fluidHit.wy + 1, fluidHit.wz);
         this.player.consumeHeldItem(1);
         this.player.swingTimer = 1.0;
         this.sound.playMaterial('grass', 'place');
@@ -1253,6 +1260,7 @@ export class Game {
       const isTop = (hit.meta & 1) !== 0;
       if ((!isTop && hit.normal[1] === 1) || (isTop && hit.normal[1] === -1)) {
         this.world.setBlock(hit.wx, hit.wy, hit.wz, blockId, hit.meta | 2);
+        this.flushPlacedBlockMesh(hit.wx, hit.wy, hit.wz);
         this.player.consumeHeldItem(1);
         this.player.swingTimer = 1.0;
         this.sound.playMaterial(getBlockDef(blockId).sound, 'place');
@@ -1400,11 +1408,22 @@ export class Game {
       this.world.setBlock(px + dx, py, pz + dz, BlockId.Bed, facing | 4);
     }
 
+    this.flushPlacedBlockMesh(px, py, pz);
     this.player.consumeHeldItem(1);
     this.player.swingTimer = 1.0;
     this.sound.playMaterial(def.sound, 'place');
     this.placeCooldown = 4;
     this.repeatRightClickPlacement = true;
+  }
+
+  private flushPlacedBlockMesh(wx: number, wy: number, wz: number): void {
+    this.world.flushDirtyMeshesImmediatelyAt(
+      wx,
+      wy,
+      wz,
+      this.ui.options.fancyGraphics,
+      (cx, sy, cz, mesh) => this.renderer.uploadSubChunkMesh(cx, sy, cz, mesh)
+    );
   }
 
   private releaseBowShot(): void {

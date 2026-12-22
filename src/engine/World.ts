@@ -931,6 +931,51 @@ export class World implements WorldAccess, MesherWorldView, EntityWorldView, Mec
     }
   }
 
+  flushDirtyMeshesImmediatelyAt(
+    wx: number,
+    wy: number,
+    wz: number,
+    fancyGraphics: boolean,
+    upload: (cx: number, sy: number, cz: number, mesh: SubChunkMeshBuffers) => void
+  ): void {
+    if (wy < 0 || wy >= CHUNK_H) return;
+
+    const lx = floorMod(wx, 16);
+    const ly = floorMod(wy, 16);
+    const lz = floorMod(wz, 16);
+    const affected: Array<[number, number, number]> = [[wx, wy, wz]];
+    if (lx === 0) affected.push([wx - 1, wy, wz]);
+    if (lx === 15) affected.push([wx + 1, wy, wz]);
+    if (lz === 0) affected.push([wx, wy, wz - 1]);
+    if (lz === 15) affected.push([wx, wy, wz + 1]);
+    if (ly === 0 && wy > 0) affected.push([wx, wy - 1, wz]);
+    if (ly === 15 && wy < CHUNK_H - 1) affected.push([wx, wy + 1, wz]);
+
+    const visited = new Set<string>();
+    for (const [x, y, z] of affected) {
+      const cx = x >> 4;
+      const cz = z >> 4;
+      const sy = y >> 4;
+      const key = `${chunkKey(cx, cz)}:${sy}`;
+      if (visited.has(key)) continue;
+      visited.add(key);
+
+      const chunk = this.chunks.get(chunkKey(cx, cz));
+      if (!chunk || chunk.dirtySubChunks[sy] === 0) continue;
+
+      const subChunk = chunk.subChunks[sy];
+      const mesh = subChunk && subChunk.nonAirCount > 0
+        ? buildSubChunkMesh(this, chunk, sy, fancyGraphics)
+        : { opaque: new Uint32Array(0), cutout: new Uint32Array(0), translucent: new Uint32Array(0) };
+
+      chunk.dirtySubChunks[sy] = 0;
+      this.meshBuildStates.get(chunk)?.delete(sy);
+      upload(chunk.cx, sy, chunk.cz, mesh);
+      chunk.meshUploadedSubChunks[sy] =
+        mesh.opaque.length > 0 || mesh.cutout.length > 0 || mesh.translucent.length > 0 ? 1 : 0;
+    }
+  }
+
   /**
    * Finds safe surface spawn point near (x, z).
    */
