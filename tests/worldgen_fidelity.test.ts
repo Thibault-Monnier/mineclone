@@ -4,7 +4,7 @@ import { BlockId, getBlockDef } from '../src/registry/blocks';
 import { NoiseSampler, SeededRNG, hashCoord2D } from '../src/math/noise';
 import { TextureAtlas } from '../src/textures/TextureAtlas';
 import { TexId } from '../src/textures/TexIds';
-import { SEA_LEVEL, WorldGenerator } from '../src/world/WorldGen';
+import { JAVA_STRUCTURE_PLACEMENT, SEA_LEVEL, WorldGenerator, getStructureCandidateChunk } from '../src/world/WorldGen';
 import { Chunk } from '../src/world/Chunk';
 
 function containsBlock(chunk: ReturnType<WorldGenerator['generateChunk']>, ids: number[]): boolean {
@@ -12,6 +12,28 @@ function containsBlock(chunk: ReturnType<WorldGenerator['generateChunk']>, ids: 
 }
 
 describe('Minecraft-style world generation', () => {
+  it('uses Java random-spread spacing for retained structures', () => {
+    expect(JAVA_STRUCTURE_PLACEMENT).toMatchObject({
+      village: { spacing: 34, separation: 8, salt: 10387312 },
+      desertTemple: { spacing: 32, separation: 8, salt: 14357617 },
+      jungleTemple: { spacing: 32, separation: 8, salt: 14357619 },
+      igloo: { spacing: 32, separation: 8, salt: 14357618 },
+      swampHut: { spacing: 32, separation: 8, salt: 14357620 },
+      ruinedPortal: { spacing: 40, separation: 15, salt: 34222645 },
+      netherFortress: { spacing: 27, separation: 4, salt: 30084232 },
+      bastion: { spacing: 27, separation: 4, salt: 30084232 },
+    });
+
+    const seed = 193847;
+    const placement = JAVA_STRUCTURE_PLACEMENT.village;
+    const left = getStructureCandidateChunk(seed, -2, 1, placement);
+    const leftAgain = getStructureCandidateChunk(seed, -2, 1, placement);
+    const right = getStructureCandidateChunk(seed, -1, 1, placement);
+    expect(left).toEqual(leftAgain);
+    expect(left.x).toBeGreaterThanOrEqual(-2 * placement.spacing);
+    expect(left.x).toBeLessThan(-2 * placement.spacing + placement.spacing - placement.separation);
+    expect(right.x - left.x).toBeGreaterThanOrEqual(placement.separation);
+  });
   it('uses climate sampling to produce all five Nether biomes', () => {
     const generator = new WorldGenerator('nether-climate-test');
     const found = new Set<BiomeId>();
@@ -141,10 +163,8 @@ describe('Minecraft-style world generation', () => {
 
   it('places a fortress or bastion inside its deterministic Nether region', () => {
     const generator = new WorldGenerator('nether-structure-test');
-    const placement = new SeededRNG(hashCoord2D(generator.seed + 19191, 0, 0));
-    const cx = 4 + placement.nextInt(19);
-    const cz = 4 + placement.nextInt(19);
-    const chunk = generator.generateChunk(cx, cz, 'nether');
+    const candidate = getStructureCandidateChunk(generator.seed, 0, 0, JAVA_STRUCTURE_PLACEMENT.netherFortress);
+    const chunk = generator.generateChunk(candidate.x, candidate.z, 'nether');
 
     expect(containsBlock(chunk, [BlockId.NetherBricks, BlockId.Blackstone])).toBe(true);
   });
@@ -199,35 +219,81 @@ describe('Minecraft-style world generation', () => {
 
   it('places an Overworld landmark at an eligible biome region candidate', () => {
     const generator = new WorldGenerator('overworld-structure-test');
-    const eligibleBiomes = new Set([
-      BiomeId.Plains,
-      BiomeId.Forest,
-      BiomeId.BirchForest,
-      BiomeId.Taiga,
-      BiomeId.SnowyPlains,
-      BiomeId.Desert,
-      BiomeId.Savanna,
-      BiomeId.Jungle,
-      BiomeId.Swamp,
-    ]);
+    const candidates = [
+      { placement: JAVA_STRUCTURE_PLACEMENT.village, biomes: new Set([BiomeId.Plains, BiomeId.Desert, BiomeId.Savanna, BiomeId.Taiga, BiomeId.SnowyPlains]) },
+      { placement: JAVA_STRUCTURE_PLACEMENT.desertTemple, biomes: new Set([BiomeId.Desert]) },
+      { placement: JAVA_STRUCTURE_PLACEMENT.jungleTemple, biomes: new Set([BiomeId.Jungle]) },
+      { placement: JAVA_STRUCTURE_PLACEMENT.igloo, biomes: new Set([BiomeId.SnowyPlains]) },
+      { placement: JAVA_STRUCTURE_PLACEMENT.swampHut, biomes: new Set([BiomeId.Swamp]) },
+      { placement: JAVA_STRUCTURE_PLACEMENT.ruinedPortal, biomes: new Set<BiomeId>() },
+    ];
     let found = false;
 
     for (let regionZ = -4; regionZ <= 4 && !found; regionZ++) {
       for (let regionX = -4; regionX <= 4 && !found; regionX++) {
-        const placement = new SeededRNG(hashCoord2D(generator.seed + 12121, regionX, regionZ));
-        const cx = regionX * 32 + 5 + placement.nextInt(22);
-        const cz = regionZ * 32 + 5 + placement.nextInt(22);
-        const wx = cx * 16 + 6 + placement.nextInt(5);
-        const wz = cz * 16 + 6 + placement.nextInt(5);
-        const candidate = generator.sampleOverworldColumn(wx, wz);
-        if (candidate.height < SEA_LEVEL + 1 || !eligibleBiomes.has(candidate.biome)) continue;
+        for (const structure of candidates) {
+          const placement = structure.placement;
+          const candidate = getStructureCandidateChunk(generator.seed, regionX, regionZ, placement);
+          const placementRng = new SeededRNG(hashCoord2D(generator.seed + placement.salt, regionX, regionZ));
+          placementRng.nextInt(placement.spacing - placement.separation);
+          placementRng.nextInt(placement.spacing - placement.separation);
+          const wx = candidate.x * 16 + placementRng.nextInt(16);
+          const wz = candidate.z * 16 + placementRng.nextInt(16);
+          const column = generator.sampleOverworldColumn(wx, wz);
+          const isPortal = placement === JAVA_STRUCTURE_PLACEMENT.ruinedPortal;
+          if (isPortal ? column.height < 12 : column.height < SEA_LEVEL + 1 || !structure.biomes.has(column.biome)) continue;
 
-        const chunk = generator.generateChunk(cx, cz);
-        found = containsBlock(chunk, [BlockId.OakDoor, BlockId.Chest, BlockId.CraftingTable]);
+          const chunk = generator.generateChunk(candidate.x, candidate.z);
+          found = containsBlock(chunk, [BlockId.OakDoor, BlockId.Chest, BlockId.CraftingTable, BlockId.Obsidian]);
+          if (found) break;
+        }
       }
     }
 
     expect(found).toBe(true);
+  });
+
+  it('builds a desert pyramid with the four-chest TNT trap', () => {
+    const generator = new WorldGenerator('desert-pyramid-build-test');
+    const chunk = new Chunk(0, 0);
+    const placeDesertTemple = (generator as unknown as {
+      placeDesertTemple: (target: Chunk, wx: number, wy: number, wz: number, rng: SeededRNG) => void;
+    }).placeDesertTemple.bind(generator);
+
+    placeDesertTemple(chunk, 8, 64, 8, new SeededRNG(7));
+
+    expect(containsBlock(chunk, [BlockId.Tnt])).toBe(true);
+    expect(containsBlock(chunk, [BlockId.StonePressurePlate])).toBe(true);
+    expect(chunk.getBlock(8, 70, 8)).toBe(BlockId.Air);
+    expect(chunk.getBlock(8, 62, 8)).toBe(BlockId.StonePressurePlate);
+    expect([...chunk.blockEntities.values()].filter((entity) => entity.type === 'chest')).toHaveLength(4);
+  });
+
+  it('generates villages in superflat at the Java candidate chunks', () => {
+    const generator = new WorldGenerator('superflat-village-test', 'superflat');
+    const candidate = getStructureCandidateChunk(generator.seed, 0, 0, JAVA_STRUCTURE_PLACEMENT.village);
+    const chunk = generator.generateChunk(candidate.x, candidate.z);
+
+    expect(containsBlock(chunk, [BlockId.OakDoor])).toBe(true);
+  });
+
+  it('generates igloo basements at roughly the Java half-chance', () => {
+    const generator = new WorldGenerator('igloo-basement-test');
+    const placeIgloo = (generator as unknown as {
+      placeIgloo: (target: Chunk, wx: number, wy: number, wz: number, rng: SeededRNG) => void;
+    }).placeIgloo.bind(generator);
+    let basements = 0;
+
+    for (let seed = 0; seed < 64; seed++) {
+      const chunk = new Chunk(0, 0);
+      placeIgloo(chunk, 8, 64, 8, new SeededRNG(seed));
+      const hasLadder = containsBlock(chunk, [BlockId.Ladder]);
+      if (hasLadder) basements++;
+      expect(chunk.getBlock(8, 64, 8) === BlockId.OakTrapdoor).toBe(hasLadder);
+    }
+
+    expect(basements).toBeGreaterThan(20);
+    expect(basements).toBeLessThan(44);
   });
 
   it('registers textures and block definitions for the new Nether materials', () => {

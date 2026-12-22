@@ -113,8 +113,8 @@ describe('World performance', () => {
     expect(flushPassCount).toBeGreaterThan(1);
     expect(flushPassCount).toBeLessThan(1000);
     expect(vertexCount).toBeGreaterThan(0);
-    expect(worldFingerprint).toBe(3440715541);
-    expect(meshFingerprint).toBe(289843668);
+    expect(worldFingerprint).toBe(1429967946);
+    expect(meshFingerprint).toBe(3179605593);
     expect(referenceMeshFingerprint).toBe(meshFingerprint);
     world.dispose();
   }, 30_000);

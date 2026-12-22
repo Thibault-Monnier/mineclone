@@ -257,7 +257,7 @@ interface PartialSubChunkMeshBuild {
   translucent: Uint32Array[];
 }
 
-const MESH_LAYERS_PER_SLICE = 1;
+const MESH_LAYERS_PER_SLICE = 2;
 
 function combineMeshParts(parts: Uint32Array[]): Uint32Array {
   const length = parts.reduce((total, part) => total + part.length, 0);

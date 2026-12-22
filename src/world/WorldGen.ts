@@ -10,6 +10,33 @@ export type WorldType = 'default' | 'superflat' | 'amplified';
 
 export const SEA_LEVEL = 62;
 
+export const JAVA_STRUCTURE_PLACEMENT = {
+  village: { spacing: 34, separation: 8, salt: 10387312 },
+  desertTemple: { spacing: 32, separation: 8, salt: 14357617 },
+  igloo: { spacing: 32, separation: 8, salt: 14357618 },
+  jungleTemple: { spacing: 32, separation: 8, salt: 14357619 },
+  swampHut: { spacing: 32, separation: 8, salt: 14357620 },
+  ruinedPortal: { spacing: 40, separation: 15, salt: 34222645 },
+  netherFortress: { spacing: 27, separation: 4, salt: 30084232 },
+  bastion: { spacing: 27, separation: 4, salt: 30084232 },
+} as const;
+
+type StructurePlacement = { spacing: number; separation: number; salt: number };
+
+export function getStructureCandidateChunk(
+  seed: number,
+  regionX: number,
+  regionZ: number,
+  placement: StructurePlacement
+): { x: number; z: number } {
+  const rng = new SeededRNG(hashCoord2D(seed + placement.salt, regionX, regionZ));
+  const spread = placement.spacing - placement.separation;
+  return {
+    x: regionX * placement.spacing + rng.nextInt(spread),
+    z: regionZ * placement.spacing + rng.nextInt(spread),
+  };
+}
+
 export class WorldGenerator {
   readonly seed: number;
   readonly worldType: WorldType;
@@ -69,7 +96,7 @@ export class WorldGenerator {
 
   sampleOverworldColumn(wx: number, wz: number): { biome: BiomeId; height: number } {
     if (this.worldType === 'superflat') {
-      return { biome: BiomeId.Plains, height: 64 };
+      return { biome: BiomeId.Plains, height: 63 };
     }
 
     const cont = this.nCont.fbm2D(wx * 0.0009, wz * 0.0009, 5);
@@ -181,6 +208,11 @@ export class WorldGenerator {
         for (let y = 1; y <= 59; y++) chunk.setBlock(lx, y, lz, BlockId.Stone);
         for (let y = 60; y <= 62; y++) chunk.setBlock(lx, y, lz, BlockId.Dirt);
         chunk.setBlock(lx, 63, lz, BlockId.GrassBlock);
+      }
+    }
+    for (let ncx = chunk.cx - 1; ncx <= chunk.cx + 1; ncx++) {
+      for (let ncz = chunk.cz - 1; ncz <= chunk.cz + 1; ncz++) {
+        this.populateOverworldStructures(chunk, ncx, ncz, true);
       }
     }
   }
@@ -589,90 +621,77 @@ export class WorldGenerator {
       this.placeTreeInChunk(targetChunk, wx, height + 1, wz, biome, rng);
     }
 
-    // 2. Desert Well (rare)
-    if (rng.chance(0.018)) {
-      const wx = nBaseX + 6 + rng.nextInt(5);
-      const wz = nBaseZ + 6 + rng.nextInt(5);
-      const col = this.sampleOverworldColumn(wx, wz);
-      if (col.biome === BiomeId.Desert && col.height >= SEA_LEVEL + 1) {
-        this.placeDesertWell(targetChunk, wx, col.height, wz);
+    if (targetChunk.cx === ncx && targetChunk.cz === ncz) {
+      const wellRng = new SeededRNG(hashCoord2D(this.seed + 8686, ncx, ncz));
+      if (wellRng.chance(0.001)) {
+        const wx = nBaseX + 2 + wellRng.nextInt(12);
+        const wz = nBaseZ + 2 + wellRng.nextInt(12);
+        const col = this.sampleOverworldColumn(wx, wz);
+        if (col.biome === BiomeId.Desert && this.canPlaceDesertWell(targetChunk, wx, col.height, wz)) {
+          this.placeDesertWell(targetChunk, wx, col.height, wz);
+        }
       }
-    }
-
-    // 3. Ruined Nether Portal (occasional landmark!)
-    if (rng.chance(0.008)) {
-      const wx = nBaseX + 6 + rng.nextInt(4);
-      const wz = nBaseZ + 6 + rng.nextInt(4);
-      const col = this.sampleOverworldColumn(wx, wz);
-      if (col.height >= SEA_LEVEL + 1 && col.biome !== BiomeId.Ocean && col.biome !== BiomeId.River) {
-        this.placeRuinedPortal(targetChunk, wx, col.height, wz, rng);
-      }
-    }
-
-    // 4. Underground Mossy Cobble Dungeon with Loot Chest
-    if (rng.chance(0.025)) {
-      const wx = nBaseX + 8;
-      const wz = nBaseZ + 8;
-      const wy = 18 + rng.nextInt(26);
-      const col = this.sampleOverworldColumn(wx, wz);
-      if (wy < col.height - 10) {
-        this.placeDungeon(targetChunk, wx, wy, wz, rng);
-      }
+      this.populateDungeons(targetChunk, ncx, ncz);
     }
 
     this.populateOverworldStructures(targetChunk, ncx, ncz);
   }
 
-  private populateOverworldStructures(targetChunk: Chunk, structureChunkX: number, structureChunkZ: number): void {
-    const regionX = Math.floor(structureChunkX / 32);
-    const regionZ = Math.floor(structureChunkZ / 32);
-    const rng = new SeededRNG(hashCoord2D(this.seed + 12121, regionX, regionZ));
-    const candidateChunkX = regionX * 32 + 5 + rng.nextInt(22);
-    const candidateChunkZ = regionZ * 32 + 5 + rng.nextInt(22);
-    if (candidateChunkX !== structureChunkX || candidateChunkZ !== structureChunkZ) return;
+  private populateOverworldStructures(
+    targetChunk: Chunk,
+    structureChunkX: number,
+    structureChunkZ: number,
+    villagesOnly = false
+  ): void {
+    const tryPlace = (placement: StructurePlacement, type: 'village' | 'desertTemple' | 'jungleTemple' | 'igloo' | 'swampHut' | 'ruinedPortal'): void => {
+      const regionX = Math.floor(structureChunkX / placement.spacing);
+      const regionZ = Math.floor(structureChunkZ / placement.spacing);
+      const candidate = getStructureCandidateChunk(this.seed, regionX, regionZ, placement);
+      if (candidate.x !== structureChunkX || candidate.z !== structureChunkZ) return;
 
-    const wx = candidateChunkX * 16 + 6 + rng.nextInt(5);
-    const wz = candidateChunkZ * 16 + 6 + rng.nextInt(5);
-    const { biome, height } = this.sampleOverworldColumn(wx, wz);
-    if (height < SEA_LEVEL + 1) return;
+      const rng = new SeededRNG(hashCoord2D(this.seed + placement.salt, regionX, regionZ));
+      rng.nextInt(placement.spacing - placement.separation);
+      rng.nextInt(placement.spacing - placement.separation);
+      const wx = candidate.x * 16 + rng.nextInt(16);
+      const wz = candidate.z * 16 + rng.nextInt(16);
+      const { biome, height } = this.sampleOverworldColumn(wx, wz);
+      if (type === 'ruinedPortal') {
+        if (height >= 12) this.placeRuinedPortal(targetChunk, wx, height, wz, rng);
+        return;
+      }
+      if (height < SEA_LEVEL + 1) return;
 
-    const choice = rng.next();
-    if (biome === BiomeId.Desert) {
-      if (choice < 0.62) {
-        if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 10, 10, 6)) {
+      if (type === 'village') {
+        const villageBiomes = [BiomeId.Plains, BiomeId.Desert, BiomeId.Savanna, BiomeId.Taiga, BiomeId.SnowyPlains];
+        if (villageBiomes.includes(biome) && this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 12, 12, 8)) {
           this.placeVillage(targetChunk, wx, height, wz, biome, rng);
         }
-      } else if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 5, 5, 8)) {
-        this.placeDesertTemple(targetChunk, wx, height, wz, rng);
-      }
-    } else if (biome === BiomeId.Jungle) {
-      if (choice < 0.58) {
-        if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 10, 10, 6)) {
-          this.placeVillage(targetChunk, wx, height, wz, biome, rng);
+      } else if (type === 'desertTemple' && biome === BiomeId.Desert) {
+        if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 10, 10, 10)) {
+          this.placeDesertTemple(targetChunk, wx, height, wz, rng);
         }
-      } else if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 7, 7, 12)) {
-        this.placeJungleTemple(targetChunk, wx, height, wz, rng);
-      }
-    } else if (biome === BiomeId.SnowyPlains) {
-      if (choice < 0.72) {
-        if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 10, 10, 7)) {
-          this.placeVillage(targetChunk, wx, height, wz, biome, rng);
+      } else if (type === 'jungleTemple' && biome === BiomeId.Jungle) {
+        if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 5, 5, 8)) {
+          this.placeJungleTemple(targetChunk, wx, height, wz, rng);
         }
-      } else if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 5, 5, 8)) {
-        this.placeIgloo(targetChunk, wx, height, wz, rng);
+      } else if (type === 'igloo' && biome === BiomeId.SnowyPlains) {
+        if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 5, 5, 8)) {
+          this.placeIgloo(targetChunk, wx, height, wz, rng);
+        }
+      } else if (type === 'swampHut' && biome === BiomeId.Swamp) {
+        if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 5, 5, 8)) {
+          this.placeSwampHut(targetChunk, wx, height, wz);
+        }
       }
-    } else if (biome === BiomeId.Swamp) {
-      if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 5, 5, 8)) {
-        this.placeSwampHut(targetChunk, wx, height, wz);
-      }
-    } else if (
-      biome === BiomeId.Plains || biome === BiomeId.Forest || biome === BiomeId.BirchForest ||
-      biome === BiomeId.Taiga || biome === BiomeId.Savanna
-    ) {
-      if (this.canPlaceSurfaceStructure(targetChunk, wx, height, wz, 10, 10, 7)) {
-        this.placeVillage(targetChunk, wx, height, wz, biome, rng);
-      }
-    }
+    };
+
+    tryPlace(JAVA_STRUCTURE_PLACEMENT.village, 'village');
+    if (villagesOnly) return;
+    tryPlace(JAVA_STRUCTURE_PLACEMENT.desertTemple, 'desertTemple');
+    tryPlace(JAVA_STRUCTURE_PLACEMENT.jungleTemple, 'jungleTemple');
+    tryPlace(JAVA_STRUCTURE_PLACEMENT.igloo, 'igloo');
+    tryPlace(JAVA_STRUCTURE_PLACEMENT.swampHut, 'swampHut');
+    tryPlace(JAVA_STRUCTURE_PLACEMENT.ruinedPortal, 'ruinedPortal');
   }
 
   private canPlaceSurfaceStructure(
@@ -709,6 +728,64 @@ export class WorldGenerator {
     return true;
   }
 
+  private populateDungeons(chunk: Chunk, chunkX: number, chunkZ: number): void {
+    const rng = new SeededRNG(hashCoord2D(this.seed + 2929, chunkX, chunkZ));
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const lx = 4 + rng.nextInt(8);
+      const lz = 4 + rng.nextInt(8);
+      const wx = chunkX * 16 + lx;
+      const wz = chunkZ * 16 + lz;
+      const surface = this.sampleOverworldColumn(wx, wz);
+      const maxY = Math.min(surface.height - 8, 96);
+      if (maxY <= 10) continue;
+
+      const wy = 5 + rng.nextInt(maxY - 5);
+      const radiusX = 3 + rng.nextInt(2);
+      const radiusZ = 3 + rng.nextInt(2);
+      if (!this.canPlaceDungeon(chunk, lx, wy, lz, radiusX, radiusZ)) continue;
+      this.placeDungeon(chunk, wx, wy, wz, rng, radiusX, radiusZ);
+    }
+  }
+
+  private canPlaceDungeon(chunk: Chunk, lx: number, wy: number, lz: number, radiusX: number, radiusZ: number): boolean {
+    let openings = 0;
+    for (let dx = -radiusX; dx <= radiusX; dx++) {
+      for (let dz = -radiusZ; dz <= radiusZ; dz++) {
+        const floor = chunk.getBlock(lx + dx, wy - 1, lz + dz);
+        const ceiling = chunk.getBlock(lx + dx, wy + 3, lz + dz);
+        if (!getBlockDef(floor).isSolid || !getBlockDef(ceiling).isSolid) return false;
+
+        const boundary = Math.abs(dx) === radiusX || Math.abs(dz) === radiusZ;
+        if (!boundary) {
+          for (let dy = 0; dy <= 2; dy++) {
+            if (chunk.getBlock(lx + dx, wy + dy, lz + dz) !== BlockId.Air) return false;
+          }
+          continue;
+        }
+
+        for (let dy = 0; dy <= 1; dy++) {
+          if (chunk.getBlock(lx + dx, wy + dy, lz + dz) === BlockId.Air) openings++;
+        }
+      }
+    }
+    return openings >= 1 && openings <= 5;
+  }
+
+  private canPlaceDesertWell(chunk: Chunk, wx: number, wy: number, wz: number): boolean {
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const x = wx + dx;
+        const z = wz + dz;
+        const column = this.sampleOverworldColumn(x, z);
+        if (column.biome !== BiomeId.Desert || Math.abs(column.height - wy) > 1) return false;
+        const lx = x - chunk.cx * 16;
+        const lz = z - chunk.cz * 16;
+        if (chunk.getBlock(lx, column.height, lz) !== BlockId.Sand) return false;
+      }
+    }
+    return true;
+  }
+
   private placeVillage(chunk: Chunk, wx: number, wy: number, wz: number, biome: BiomeId, rng: SeededRNG): void {
     let log = BlockId.OakLog;
     let planks = BlockId.OakPlanks;
@@ -723,21 +800,26 @@ export class WorldGenerator {
       planks = BlockId.Sandstone;
     }
 
-    const houses: Array<[number, number]> = [[0, 0], [8, 1], [-7, 3], [1, 9]];
-    for (const [dx, dz] of houses) {
+    const houses: Array<[number, number]> = [[8, 1], [-7, 3], [1, 9], [8, -8], [-8, -7], [0, -10]];
+    const villageHouses = houses.slice(0, 3 + rng.nextInt(4));
+    for (const [dx, dz] of villageHouses) {
       const hx = wx + dx;
       const hz = wz + dz;
       const local = this.sampleOverworldColumn(hx, hz);
       if (local.height < SEA_LEVEL + 1 || local.biome === BiomeId.Ocean || local.biome === BiomeId.River) continue;
       this.placeVillageHouse(chunk, hx, local.height, hz, log, planks, rng.nextInt(4));
-    }
 
-    for (let step = -4; step <= 4; step++) {
-      const px = wx + step;
-      const pz = wz + 5;
-      const path = this.sampleOverworldColumn(px, pz);
-      if (path.height >= SEA_LEVEL && path.height <= wy + 2) {
-        this.setIfInChunk(chunk, px, path.height, pz, biome === BiomeId.Desert ? BlockId.Sandstone : BlockId.Gravel);
+      const endX = Math.abs(dx) >= Math.abs(dz) ? hx - Math.sign(dx) * 3 : hx;
+      const endZ = Math.abs(dz) > Math.abs(dx) ? hz - Math.sign(dz) * 3 : hz;
+      let pathX = wx;
+      let pathZ = wz;
+      while (pathX !== endX || pathZ !== endZ) {
+        if (pathX !== endX) pathX += Math.sign(endX - pathX);
+        else pathZ += Math.sign(endZ - pathZ);
+        const path = this.sampleOverworldColumn(pathX, pathZ);
+        if (path.height >= SEA_LEVEL && Math.abs(path.height - wy) <= 3) {
+          this.setIfInChunk(chunk, pathX, path.height, pathZ, biome === BiomeId.Desert ? BlockId.Sandstone : BlockId.Gravel);
+        }
       }
     }
 
@@ -779,7 +861,7 @@ export class WorldGenerator {
     }
 
     for (let dx = -2; dx <= 2; dx++) {
-      const roofY = Math.abs(dx) <= 1 ? wy + 4 : wy + 3;
+      const roofY = wy + 3 + 2 - Math.abs(dx);
       for (let dz = -2; dz <= 2; dz++) {
         this.setIfInChunk(chunk, wx + dx, roofY, wz + dz, planks);
       }
@@ -788,35 +870,46 @@ export class WorldGenerator {
   }
 
   private placeDesertTemple(chunk: Chunk, wx: number, wy: number, wz: number, rng: SeededRNG): void {
-    for (let layer = 0; layer < 4; layer++) {
-      const radius = 4 - layer;
+    for (let layer = 0; layer <= 8; layer++) {
+      const radius = 10 - layer;
       for (let dx = -radius; dx <= radius; dx++) {
         for (let dz = -radius; dz <= radius; dz++) {
-          const edge = Math.abs(dx) === radius || Math.abs(dz) === radius;
-          if (edge || layer === 3) this.setIfInChunk(chunk, wx + dx, wy + layer, wz + dz, BlockId.Sandstone);
+          this.setIfInChunk(chunk, wx + dx, wy + layer, wz + dz, BlockId.Sandstone);
         }
       }
     }
-    for (let dy = 1; dy <= 4; dy++) {
-      this.setIfInChunk(chunk, wx, wy + dy, wz, BlockId.Sandstone);
+
+    for (let dy = 0; dy <= 8; dy++) {
+      this.setIfInChunk(chunk, wx, wy + dy, wz, BlockId.Air);
     }
-    this.setIfInChunk(chunk, wx - 1, wy + 2, wz, BlockId.WoolOrange);
-    this.setIfInChunk(chunk, wx + 1, wy + 2, wz, BlockId.WoolOrange);
-    this.setIfInChunk(chunk, wx, wy + 2, wz - 1, BlockId.WoolOrange);
-    this.setIfInChunk(chunk, wx, wy + 2, wz + 1, BlockId.WoolOrange);
+    for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      this.setIfInChunk(chunk, wx + dx, wy + 8, wz + dz, BlockId.WoolOrange);
+    }
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      this.setIfInChunk(chunk, wx + dx, wy + 8, wz + dz, BlockId.WoolBlue);
+    }
+
     for (let dx = -2; dx <= 2; dx++) {
       for (let dz = -2; dz <= 2; dz++) {
-        for (let dy = -3; dy < 0; dy++) {
-          const wall = Math.abs(dx) === 2 || Math.abs(dz) === 2 || dy === -3;
+        for (let dy = -4; dy < 0; dy++) {
+          const wall = Math.abs(dx) === 2 || Math.abs(dz) === 2 || dy === -4;
           this.setIfInChunk(chunk, wx + dx, wy + dy, wz + dz, wall ? BlockId.Sandstone : BlockId.Air);
         }
       }
     }
-    this.placeStructureChest(chunk, wx, wy - 2, wz, [
-      { id: ItemId.GoldIngot, count: 4 + rng.nextInt(5) },
-      { id: ItemId.IronIngot, count: 2 + rng.nextInt(4) },
-      { id: ItemId.Bone, count: 2 + rng.nextInt(5) },
-    ]);
+    for (const [dx, dz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      this.placeStructureChest(chunk, wx + dx, wy - 2, wz + dz, [
+        { id: ItemId.GoldIngot, count: 2 + rng.nextInt(5) },
+        { id: ItemId.IronIngot, count: 1 + rng.nextInt(4) },
+        { id: ItemId.Bone, count: 1 + rng.nextInt(5) },
+      ]);
+    }
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        this.setIfInChunk(chunk, wx + dx, wy - 3, wz + dz, BlockId.Tnt);
+      }
+    }
+    this.setIfInChunk(chunk, wx, wy - 2, wz, BlockId.StonePressurePlate);
   }
 
   private placeJungleTemple(chunk: Chunk, wx: number, wy: number, wz: number, rng: SeededRNG): void {
@@ -843,10 +936,17 @@ export class WorldGenerator {
     this.setIfInChunk(chunk, wx, wy + 2, wz + 4, BlockId.Air);
     this.setIfInChunk(chunk, wx + 2, wy + 1, wz + 1, BlockId.Tnt);
     this.setIfInChunk(chunk, wx + 2, wy + 2, wz + 1, BlockId.OakPressurePlate);
+    this.setIfInChunk(chunk, wx - 1, wy + 1, wz, BlockId.Lever, 1);
+    this.setIfInChunk(chunk, wx + 1, wy + 1, wz, BlockId.Lever, 3);
     this.placeStructureChest(chunk, wx - 2, wy + 1, wz - 3, [
       { id: ItemId.GoldIngot, count: 2 + rng.nextInt(4) },
       { id: ItemId.IronIngot, count: 1 + rng.nextInt(3) },
       { id: ItemId.Bone, count: 2 + rng.nextInt(4) },
+    ]);
+    this.placeStructureChest(chunk, wx + 2, wy + 1, wz - 3, [
+      { id: ItemId.GoldIngot, count: 1 + rng.nextInt(4) },
+      { id: ItemId.IronIngot, count: 1 + rng.nextInt(3) },
+      { id: ItemId.Arrow, count: 4 + rng.nextInt(9) },
     ]);
   }
 
@@ -870,14 +970,43 @@ export class WorldGenerator {
     }
     this.setIfInChunk(chunk, wx, wy + 1, wz + 3, BlockId.Air);
     this.setIfInChunk(chunk, wx, wy + 2, wz + 3, BlockId.Air);
-    this.setIfInChunk(chunk, wx, wy + 1, wz, BlockId.Torch);
-    this.placeStructureChest(chunk, wx + 1, wy + 1, wz, [
-      { id: ItemId.Bread, count: 2 + rng.nextInt(3) },
-      { id: ItemId.GoldIngot, count: 2 + rng.nextInt(5) },
+    this.setIfInChunk(chunk, wx - 2, wy + 2, wz, BlockId.PackedIce);
+    this.setIfInChunk(chunk, wx + 2, wy + 2, wz, BlockId.PackedIce);
+    this.setIfInChunk(chunk, wx - 1, wy + 1, wz, BlockId.Bed, 0);
+    this.setIfInChunk(chunk, wx + 1, wy + 1, wz, BlockId.Furnace);
+    this.setIfInChunk(chunk, wx, wy + 1, wz - 1, BlockId.CraftingTable);
+    this.setIfInChunk(chunk, wx, wy + 2, wz - 1, BlockId.RedstoneTorch);
+    if (rng.chance(0.5)) this.placeIglooBasement(chunk, wx, wy, wz, rng);
+  }
+
+  private placeIglooBasement(chunk: Chunk, wx: number, wy: number, wz: number, rng: SeededRNG): void {
+    this.setIfInChunk(chunk, wx, wy, wz, BlockId.OakTrapdoor);
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        for (let dy = -9; dy <= -5; dy++) {
+          const wall = Math.abs(dx) === 3 || Math.abs(dz) === 3 || dy === -9 || dy === -5;
+          this.setIfInChunk(chunk, wx + dx, wy + dy, wz + dz, wall ? BlockId.StoneBricks : BlockId.Air);
+        }
+      }
+    }
+    this.setIfInChunk(chunk, wx, wy - 5, wz, BlockId.Air);
+    for (let dy = -1; dy >= -5; dy--) this.setIfInChunk(chunk, wx, wy + dy, wz, BlockId.Ladder);
+    this.placeStructureChest(chunk, wx + 2, wy - 8, wz, [
+      { id: ItemId.GoldenApple, count: 1 },
+      { id: ItemId.GoldIngot, count: 1 + rng.nextInt(3) },
+      { id: ItemId.Bread, count: 1 + rng.nextInt(3) },
     ]);
+    this.setIfInChunk(chunk, wx - 2, wy - 8, wz, BlockId.Furnace);
+    this.setIfInChunk(chunk, wx + 1, wy - 8, wz + 1, BlockId.Water);
   }
 
   private placeSwampHut(chunk: Chunk, wx: number, wy: number, wz: number): void {
+    for (const [dx, dz] of [[-3, -3], [-3, 3], [3, -3], [3, 3]]) {
+      const ground = this.sampleOverworldColumn(wx + dx, wz + dz).height;
+      for (let y = wy + 2; y >= ground; y--) {
+        this.setIfInChunk(chunk, wx + dx, y, wz + dz, BlockId.OakLog);
+      }
+    }
     for (let dx = -3; dx <= 3; dx++) {
       for (let dz = -3; dz <= 3; dz++) {
         if (Math.abs(dx) === 3 || Math.abs(dz) === 3) {
@@ -906,6 +1035,11 @@ export class WorldGenerator {
     this.setIfInChunk(chunk, wx, wy + 4, wz + 2, BlockId.Air);
     this.setIfInChunk(chunk, wx, wy + 5, wz + 2, BlockId.Air);
     this.setIfInChunk(chunk, wx, wy + 4, wz, BlockId.CraftingTable);
+    for (let dx = -1; dx <= 1; dx++) {
+      this.setIfInChunk(chunk, wx + dx, wy + 3, wz + 4, BlockId.OakPlanks);
+    }
+    this.setIfInChunk(chunk, wx - 2, wy + 4, wz + 4, BlockId.OakFence);
+    this.setIfInChunk(chunk, wx + 2, wy + 4, wz + 4, BlockId.OakFence);
   }
 
   private placeStructureChest(chunk: Chunk, wx: number, wy: number, wz: number, loot: Array<{ id: number; count: number }>): void {
@@ -1088,44 +1222,55 @@ export class WorldGenerator {
   }
 
   private placeRuinedPortal(chunk: Chunk, wx: number, wy: number, wz: number, rng: SeededRNG): void {
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dz = -2; dz <= 2; dz++) {
-        if (rng.chance(0.65)) this.setIfInChunk(chunk, wx + dx, wy, wz + dz, BlockId.Netherrack);
-      }
-    }
-    for (let dx = -1; dx <= 2; dx++) {
-      this.setIfInChunk(chunk, wx + dx, wy + 1, wz, BlockId.Obsidian);
-    }
-    for (let dy = 2; dy <= 5; dy++) {
-      this.setIfInChunk(chunk, wx - 1, wy + dy, wz, BlockId.Obsidian);
-      if (dy <= 4 || rng.chance(0.5)) {
-        this.setIfInChunk(chunk, wx + 2, wy + dy, wz, BlockId.Obsidian);
-      }
-    }
-    this.setIfInChunk(chunk, wx, wy + 5, wz, BlockId.Obsidian);
-    this.setIfInChunk(chunk, wx + 1, wy + 5, wz, BlockId.GoldBlock);
+    const rotation = rng.nextInt(4);
+    const place = (dx: number, dy: number, dz: number, id: BlockId): void => {
+      const rx = rotation === 1 ? -dz : rotation === 3 ? dz : rotation === 2 ? -dx : dx;
+      const rz = rotation === 1 ? dx : rotation === 3 ? -dx : rotation === 2 ? -dz : dz;
+      this.setIfInChunk(chunk, wx + rx, wy + dy, wz + rz, id);
+    };
 
-    // Loot chest beside portal
-    const lx = wx + 2 - chunk.cx * 16;
-    const lz = wz + 1 - chunk.cz * 16;
-    if (lx >= 0 && lx < 16 && lz >= 0 && lz < 16) {
-      chunk.setBlock(lx, wy + 1, lz, BlockId.Chest, 0);
-      const slots = new Array(27).fill(null);
-      slots[1] = { id: ItemId.FlintAndSteel, count: 1 };
-      slots[4] = { id: BlockId.Obsidian, count: 2 + rng.nextInt(3) };
-      slots[10] = { id: ItemId.GoldIngot, count: 1 + rng.nextInt(3) };
-      slots[14] = { id: ItemId.GoldenApple, count: 1 };
-      chunk.blockEntities.set(`${wx + 2},${wy + 1},${wz + 1}`, { type: 'chest', state: { slots } });
-    }
-  }
-
-  private placeDungeon(chunk: Chunk, wx: number, wy: number, wz: number, rng: SeededRNG): void {
     for (let dx = -3; dx <= 3; dx++) {
       for (let dz = -3; dz <= 3; dz++) {
+        const distance = Math.abs(dx) + Math.abs(dz);
+        if (distance <= 5 && rng.chance(distance < 3 ? 0.9 : 0.55)) {
+          place(dx, 0, dz, rng.chance(0.04) ? BlockId.MagmaBlock : BlockId.Netherrack);
+        }
+      }
+    }
+
+    for (let dx = -2; dx <= 3; dx++) {
+      if (rng.chance(0.82)) place(dx, 1, 0, BlockId.Obsidian);
+    }
+    for (let dy = 2; dy <= 6; dy++) {
+      if (rng.chance(0.78)) place(-2, dy, 0, BlockId.Obsidian);
+      if (rng.chance(0.68)) place(3, dy, 0, BlockId.Obsidian);
+    }
+    for (let dx = -2; dx <= 3; dx++) {
+      if (rng.chance(0.72)) place(dx, 6, 0, BlockId.Obsidian);
+    }
+    if (rng.chance(0.35)) place(2, 1, 1, BlockId.GoldBlock);
+
+    const chestX = wx + (rotation === 0 ? 3 : rotation === 1 ? -1 : rotation === 2 ? -3 : 1);
+    const chestZ = wz + (rotation === 0 ? 1 : rotation === 1 ? 3 : rotation === 2 ? -1 : -3);
+    this.placeStructureChest(chunk, chestX, wy + 1, chestZ, [
+      { id: ItemId.FlintAndSteel, count: 1 },
+      { id: BlockId.Obsidian, count: 1 + rng.nextInt(3) },
+      { id: ItemId.GoldIngot, count: 1 + rng.nextInt(3) },
+      { id: ItemId.GoldenApple, count: 1 },
+    ]);
+  }
+
+  private placeDungeon(chunk: Chunk, wx: number, wy: number, wz: number, rng: SeededRNG, radiusX: number, radiusZ: number): void {
+    for (let dx = -radiusX; dx <= radiusX; dx++) {
+      for (let dz = -radiusZ; dz <= radiusZ; dz++) {
         for (let dy = -1; dy <= 3; dy++) {
-          const wall = Math.abs(dx) === 3 || Math.abs(dz) === 3 || dy === -1;
+          const boundary = Math.abs(dx) === radiusX || Math.abs(dz) === radiusZ;
+          const opening = boundary && dy >= 0 && dy <= 1 &&
+            chunk.getBlock(wx + dx - chunk.cx * 16, wy + dy, wz + dz - chunk.cz * 16) === BlockId.Air;
+          if (opening) continue;
+          const wall = boundary || dy === -1 || dy === 3;
           if (wall) {
-            const mat = dy === -1 && rng.chance(0.6) ? BlockId.MossyCobblestone : BlockId.Cobblestone;
+            const mat = dy === -1 && rng.chance(0.75) ? BlockId.MossyCobblestone : BlockId.Cobblestone;
             this.setIfInChunk(chunk, wx + dx, wy + dy, wz + dz, mat);
           } else {
             this.setIfInChunk(chunk, wx + dx, wy + dy, wz + dz, BlockId.Air);
@@ -1133,23 +1278,16 @@ export class WorldGenerator {
         }
       }
     }
-    this.setIfInChunk(chunk, wx, wy, wz, BlockId.MossyStoneBricks);
+    this.setIfInChunk(chunk, wx, wy, wz, BlockId.MossyCobblestone);
     this.setIfInChunk(chunk, wx, wy + 1, wz, BlockId.Torch, 0);
-    // Chest in corner
-    const cx = wx - 2;
-    const cz = wz - 2;
-    const lx = cx - chunk.cx * 16;
-    const lz = cz - chunk.cz * 16;
-    if (lx >= 0 && lx < 16 && lz >= 0 && lz < 16) {
-      chunk.setBlock(lx, wy, lz, BlockId.Chest, 2);
-      const slots = new Array(27).fill(null);
-      slots[2] = { id: ItemId.IronIngot, count: 2 + rng.nextInt(4) };
-      slots[6] = { id: ItemId.Bread, count: 2 + rng.nextInt(3) };
-      slots[12] = { id: ItemId.Diamond, count: 1 + rng.nextInt(2) };
-      slots[16] = { id: ItemId.Gunpowder, count: 2 + rng.nextInt(4) };
-      slots[21] = { id: ItemId.Bone, count: 3 + rng.nextInt(4) };
-      chunk.blockEntities.set(`${cx},${wy},${cz}`, { type: 'chest', state: { slots } });
-    }
+    const loot = [
+      { id: ItemId.IronIngot, count: 1 + rng.nextInt(4) },
+      { id: ItemId.Bread, count: 1 + rng.nextInt(3) },
+      { id: ItemId.Gunpowder, count: 1 + rng.nextInt(4) },
+      { id: ItemId.Bone, count: 2 + rng.nextInt(4) },
+    ];
+    this.placeStructureChest(chunk, wx - radiusX + 1, wy, wz, loot);
+    if (rng.chance(0.5)) this.placeStructureChest(chunk, wx + radiusX - 1, wy, wz, loot);
   }
 
   private generateNether(chunk: Chunk): void {
@@ -1299,23 +1437,28 @@ export class WorldGenerator {
   }
 
   private generateNetherStructures(chunk: Chunk): void {
-    const regionX = Math.floor(chunk.cx / 27);
-    const regionZ = Math.floor(chunk.cz / 27);
+    const placement = JAVA_STRUCTURE_PLACEMENT.netherFortress;
+    const regionX = Math.floor(chunk.cx / placement.spacing);
+    const regionZ = Math.floor(chunk.cz / placement.spacing);
     for (let rz = regionZ - 1; rz <= regionZ + 1; rz++) {
       for (let rx = regionX - 1; rx <= regionX + 1; rx++) {
-        const placementRng = new SeededRNG(hashCoord2D(this.seed + 19191, rx, rz));
-        const candidateChunkX = rx * 27 + 4 + placementRng.nextInt(19);
-        const candidateChunkZ = rz * 27 + 4 + placementRng.nextInt(19);
+        const placementRng = new SeededRNG(hashCoord2D(this.seed + placement.salt, rx, rz));
+        const candidate = getStructureCandidateChunk(this.seed, rx, rz, placement);
+        placementRng.nextInt(placement.spacing - placement.separation);
+        placementRng.nextInt(placement.spacing - placement.separation);
+        const candidateChunkX = candidate.x;
+        const candidateChunkZ = candidate.z;
         const wx = candidateChunkX * 16 + 8;
         const wz = candidateChunkZ * 16 + 8;
         if (Math.abs(wx - chunk.cx * 16 - 8) > 42 || Math.abs(wz - chunk.cz * 16 - 8) > 42) continue;
 
         const biome = this.sampleNetherBiome(wx, wz);
-        const structureRng = new SeededRNG(hashCoord2D(this.seed + 20202, rx, rz));
-        if (biome === BiomeId.BasaltDeltas || structureRng.chance(0.4)) {
-          this.placeNetherFortress(chunk, wx, wz, 54 + structureRng.nextInt(9));
+        const isFortress = biome === BiomeId.BasaltDeltas || placementRng.nextInt(5) < 2;
+        const floorY = 54 + placementRng.nextInt(9);
+        if (isFortress) {
+          this.placeNetherFortress(chunk, wx, wz, floorY);
         } else {
-          this.placeBastion(chunk, wx, wz, 54 + structureRng.nextInt(9), structureRng);
+          this.placeBastion(chunk, wx, wz, floorY, placementRng);
         }
       }
     }
@@ -1338,7 +1481,7 @@ export class WorldGenerator {
 
     bridge(1, 0, 27);
     bridge(0, 1, 19);
-    for (const [dx, dz] of [[-17, -9], [17, -9], [-17, 9], [17, 9]]) {
+    for (const [dx, dz] of [[-24, 0], [24, 0], [0, -16], [0, 16]]) {
       this.placeNetherFortressTower(chunk, wx + dx, wz + dz, floorY);
     }
     for (const offset of [-24, -12, 12, 24]) {
@@ -1386,6 +1529,13 @@ export class WorldGenerator {
       { id: ItemId.IronIngot, count: 2 + rng.nextInt(4) },
       { id: ItemId.Quartz, count: 2 + rng.nextInt(5) },
     ]);
+    if (rng.chance(0.6)) {
+      this.placeStructureChest(chunk, wx + 2, floorY + 1, wz, [
+        { id: ItemId.GoldIngot, count: 2 + rng.nextInt(5) },
+        { id: ItemId.Quartz, count: 2 + rng.nextInt(4) },
+        { id: ItemId.Diamond, count: 1 + rng.nextInt(2) },
+      ]);
+    }
   }
 
   private placeBastionRoom(chunk: Chunk, wx: number, wz: number, floorY: number, radiusX: number, radiusZ: number, height: number): void {
@@ -1397,6 +1547,9 @@ export class WorldGenerator {
           const damaged = (hashCoord3D(this.seed + 30303, wx + dx, floorY + dy, wz + dz) & 7) === 0;
           const block = edge && !damaged && dy < height ? BlockId.Blackstone : BlockId.Air;
           this.setIfInChunk(chunk, wx + dx, floorY + dy, wz + dz, block);
+        }
+        if (edge && (hashCoord3D(this.seed + 30304, wx + dx, floorY + height + 1, wz + dz) & 3) !== 0) {
+          this.setIfInChunk(chunk, wx + dx, floorY + height + 1, wz + dz, BlockId.Blackstone);
         }
       }
     }
