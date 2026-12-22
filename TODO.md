@@ -38,10 +38,6 @@ The following work was explicitly recorded as deferred in session notes dated 20
 - A keybind menu.
 - Baby mobs, Nether mobs, and XP orbs.
 
-## Recently completed
-
-- Restore pointer-lock recovery after Escape resumes gameplay, including a movement-key retry when the browser denies the initial request.
-
 ## Verification
 
 - Investigate the recorded mesh fingerprint mismatch in `tests/performance.test.ts:117` before updating its golden: expected `2545929097`, received `10101641`; the recorded world fingerprint matched `4279323727`. Update the golden only if the output change is intentional and reviewed.
