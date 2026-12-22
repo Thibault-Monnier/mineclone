@@ -106,6 +106,7 @@ export class Player {
   fallDistance = 0;
   hurtTimer = 0;
   invulnTimer = 0;
+  private jumpCooldownTicks = 0;
   private lastDamageAmount = 0;
   fireTicks = 0;
   regenTimer = 0;
@@ -549,6 +550,9 @@ export class Player {
     this.prevY = this.y;
     this.prevZ = this.z;
 
+    if (this.jumpCooldownTicks > 0) this.jumpCooldownTicks--;
+    if (!input.jump) this.jumpCooldownTicks = 0;
+
     if (this.invulnTimer > 0) {
       this.invulnTimer--;
       if (this.invulnTimer === 0) this.lastDamageAmount = 0;
@@ -686,8 +690,9 @@ export class Player {
         else if (input.sneak) this.vy = 0;
         this.fallDistance = 0;
       } else {
-        if (input.jump && this.onGround) {
+        if (input.jump && this.onGround && this.jumpCooldownTicks === 0) {
           this.vy = 0.42;
+          this.jumpCooldownTicks = 10;
           this.onGround = false;
           if (this.isSprinting) {
             this.vx -= Math.sin(this.yaw) * 0.2;
@@ -918,6 +923,7 @@ export class Player {
     while (this.armor.length < 4) this.armor.push(null);
     this.vx = this.vy = this.vz = 0;
     this.onGround = false;
+    this.jumpCooldownTicks = 0;
     this.isSprinting = false;
     this.isSneaking = false;
     this.isSwimming = false;

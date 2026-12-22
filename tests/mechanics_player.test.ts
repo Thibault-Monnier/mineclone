@@ -100,6 +100,30 @@ describe('Block Mechanics, Redstone, Fluids, Portals & Player', () => {
     expect(sprinting.player.z - sprintJumping.player.z).toBeCloseTo(0.2);
   });
 
+  it('does not retrigger a held jump early after landing on an obstacle', () => {
+    const player = new Player();
+    player.x = player.prevX = 0.5;
+    player.y = player.prevY = 64;
+    player.z = player.prevZ = 4.5;
+    player.onGround = true;
+    const world = {
+      getBlock: (_x: number, y: number, z: number) =>
+        y < 64 || (y === 64 && z === 0) ? BlockId.Stone : BlockId.Air,
+      getMeta: () => 0,
+    };
+    const sprintInput = { forward: 1, strafe: 0, jump: false, sneak: false, sprint: true };
+    for (let i = 0; i < 10; i++) player.tick(world, sprintInput);
+
+    const jumpTicks: number[] = [];
+    for (let tick = 1; tick <= 12; tick++) {
+      player.tick(world, { ...sprintInput, jump: true });
+      if (player.vy > 0.3) jumpTicks.push(tick);
+    }
+
+    expect(jumpTicks.length).toBeGreaterThan(1);
+    expect(jumpTicks[1]! - jumpTicks[0]!).toBeGreaterThanOrEqual(10);
+  });
+
   it('keeps walking, sprinting, and sprint-jumping at distinct Minecraft-like speeds', () => {
     const makePlayer = () => {
       const player = new Player();
