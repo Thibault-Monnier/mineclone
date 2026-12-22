@@ -1470,33 +1470,57 @@ export class UIManager {
     const subtitle = document.createElement('div');
     subtitle.className = 'recipe-book-subtitle';
     subtitle.textContent = `${gridSize}×${gridSize} crafting`;
-    header.append(title, subtitle);
+    const heading = document.createElement('div');
+    heading.className = 'recipe-book-heading';
+    heading.append(title, subtitle);
+    const mark = document.createElement('span');
+    mark.className = 'recipe-book-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    header.append(mark, heading);
     wrap.appendChild(header);
 
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'recipe-search-wrap';
+    const searchIcon = document.createElement('span');
+    searchIcon.className = 'recipe-search-icon';
+    searchIcon.setAttribute('aria-hidden', 'true');
     const search = document.createElement('input');
     search.className = 'mc-input recipe-search';
     search.type = 'search';
-    search.placeholder = 'Search recipes…';
+    search.placeholder = 'Find a recipe…';
     search.value = this.recipeSearch;
     search.setAttribute('aria-label', 'Search recipes');
-    wrap.appendChild(search);
+    searchWrap.append(searchIcon, search);
+    wrap.appendChild(searchWrap);
 
     const filter = document.createElement('button');
     filter.className = 'recipe-filter';
     filter.type = 'button';
+    filter.setAttribute('aria-label', 'Show craftable recipes only');
     const updateFilterLabel = () => {
-      filter.textContent = `Craftable only: ${this.showCraftableRecipes ? 'On' : 'Off'}`;
       filter.setAttribute('aria-pressed', String(this.showCraftableRecipes));
     };
     updateFilterLabel();
-    wrap.appendChild(filter);
+    const filterIndicator = document.createElement('span');
+    filterIndicator.className = 'recipe-filter-indicator';
+    filterIndicator.setAttribute('aria-hidden', 'true');
+    const filterLabel = document.createElement('span');
+    filterLabel.textContent = 'Craftable';
+    filter.append(filterIndicator, filterLabel);
 
     const list = document.createElement('div');
     list.className = 'recipe-list';
+    list.setAttribute('aria-label', 'Recipes');
     const status = document.createElement('div');
     status.className = 'recipe-status';
     status.setAttribute('aria-live', 'polite');
-    wrap.appendChild(status);
+    const toolbar = document.createElement('div');
+    toolbar.className = 'recipe-toolbar';
+    toolbar.append(filter, status);
+    wrap.appendChild(toolbar);
+    const empty = document.createElement('div');
+    empty.className = 'recipe-empty';
+    empty.hidden = true;
 
     const refreshVisibility = () => {
       const query = this.recipeSearch.trim().toLowerCase();
@@ -1511,6 +1535,12 @@ export class UIManager {
         }
       }
       status.textContent = `${shown} recipes · ${ready} ready`;
+      empty.hidden = shown > 0;
+      empty.textContent = query
+        ? 'No recipes match your search.'
+        : this.showCraftableRecipes
+          ? 'No craftable recipes yet.'
+          : 'No recipes available.';
     };
 
     filter.addEventListener('click', () => {
@@ -1543,13 +1573,16 @@ export class UIManager {
       const img = document.createElement('img');
       img.src = this.icons.getIconDataUrl(recipe.result.id);
       img.alt = '';
+      const icon = document.createElement('span');
+      icon.className = 'recipe-entry-icon';
+      icon.appendChild(img);
       const text = document.createElement('span');
       text.className = 'recipe-entry-name';
       text.textContent = `${outDef.name}${recipe.result.count > 1 ? ` ×${recipe.result.count}` : ''}`;
       const badge = document.createElement('span');
       badge.className = 'recipe-entry-status';
-      badge.textContent = craftable ? 'Ready' : 'Missing';
-      entry.append(img, text, badge);
+      badge.textContent = craftable ? 'Ready' : 'Need items';
+      entry.append(icon, text, badge);
 
       const activateRecipe = (craftAll: boolean) => {
         if (!entry.dataset.craftable || entry.dataset.craftable === 'false') {
@@ -1568,6 +1601,7 @@ export class UIManager {
       list.appendChild(entry);
     }
 
+    list.appendChild(empty);
     wrap.appendChild(list);
     const keyboardHint = document.createElement('div');
     keyboardHint.className = 'recipe-keyboard-hint';
