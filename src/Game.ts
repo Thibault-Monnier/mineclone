@@ -88,7 +88,7 @@ export function normalizeGiveItemKey(key: string): string {
 const SIMULATION_PAUSED_MODES = new Set<ScreenMode>(['pause', 'options', 'death', 'chat']);
 
 export function getRenderInterpolationAlpha(mode: ScreenMode, tickAccumulator: number): number {
-  return tickAccumulator / 0.05;
+  return SIMULATION_PAUSED_MODES.has(mode) ? 1 : tickAccumulator / 0.05;
 }
 
 export class Game {

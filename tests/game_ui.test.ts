@@ -30,8 +30,8 @@ describe('game interaction helpers', () => {
 });
 
 describe('render interpolation', () => {
-  it('uses the latest simulation position while the pause menu is open', () => {
-    expect(getRenderInterpolationAlpha('pause', 0.025)).toBe(1);
+  it.each(['pause', 'options', 'death', 'chat'] as const)('uses the latest simulation position in %s mode', (mode) => {
+    expect(getRenderInterpolationAlpha(mode, 0.025)).toBe(1);
   });
 
   it('interpolates normally while playing', () => {
