@@ -948,6 +948,7 @@ export class Game {
     }
 
     this.world.setBlock(wx, wy, wz, BlockId.Air, 0);
+    this.flushPlacedBlockMesh(wx, wy, wz);
   }
 
   private handleRightClickAction(): void {

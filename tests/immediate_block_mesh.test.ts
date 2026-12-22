@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { Game } from '../src/Game';
+import { Player } from '../src/engine/Player';
 import { World } from '../src/engine/World';
+import type { RaycastBlockHit } from '../src/engine/Raycast';
 import { buildSubChunkMesh } from '../src/render/ChunkMesher';
 import { BlockId } from '../src/registry/blocks';
 import { Chunk } from '../src/world/Chunk';
@@ -45,6 +48,46 @@ describe('immediate block meshes', () => {
     expect(uploadedChunks).toEqual(expect.arrayContaining([0, 1]));
     expect(world.getChunk(0, 0)!.dirtySubChunks[0]).toBe(0);
     expect(world.getChunk(1, 0)!.dirtySubChunks[0]).toBe(0);
+    world.dispose();
+  });
+
+  it('immediately uploads the updated mesh when a block is broken', () => {
+    const world = new World('immediate-break-mesh-test', 'default', false);
+    world.dimension = 'nether';
+    const chunk = new Chunk(0, 0, undefined, undefined, 'nether');
+    world.chunks.set('0,0', chunk);
+    chunk.setBlock(8, 8, 8, BlockId.Dirt);
+    world.flushDirtyMeshes(8, 8, 8, true, () => {}, 60_000);
+
+    const player = new Player();
+    player.gamemode = 'creative';
+    const uploadSubChunkMesh = vi.fn();
+    const game = Object.assign(Object.create(Game.prototype) as Game, {
+      world,
+      player,
+      renderer: { uploadSubChunkMesh },
+      ui: { options: { fancyGraphics: true } },
+    });
+    const hit: RaycastBlockHit = {
+      wx: 8,
+      wy: 8,
+      wz: 8,
+      prevX: 8,
+      prevY: 8,
+      prevZ: 7,
+      normal: [0, 0, 1],
+      blockId: BlockId.Dirt,
+      meta: 0,
+      distance: 1,
+      boxes: [],
+    };
+
+    (game as unknown as { breakTargetedBlock: (target: RaycastBlockHit) => void }).breakTargetedBlock(hit);
+
+    const expectedMesh = buildSubChunkMesh(world, chunk, 0);
+    expect(uploadSubChunkMesh).toHaveBeenCalledTimes(1);
+    expect(uploadSubChunkMesh).toHaveBeenCalledWith(0, 0, 0, expectedMesh);
+    expect(chunk.dirtySubChunks[0]).toBe(0);
     world.dispose();
   });
 });
