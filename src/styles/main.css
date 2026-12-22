@@ -1925,140 +1925,294 @@ html, body {
   }
 }
 
-/* Survival inventory: vanilla stone panel, grouped equipment, and aligned storage */
-.mc-window--inventory {
+/* Survival inventory — a dedicated loadout workspace */
+.mc-window--survival-inventory {
+  --mc-slot-size: clamp(24px, calc((100vw - 116px) / 9), 38px);
+  --mc-slot-gap: clamp(3px, 0.7vw, 6px);
   width: max-content;
-  max-width: calc(100vw - 20px);
-  padding: 18px;
-  border: 3px solid #252525;
-  background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 2px, rgba(0, 0, 0, 0.025) 2px 4px),
-    linear-gradient(145deg, #d0d0d0, #b8b8b8);
-  color: #353535;
-  box-shadow: inset 2px 2px 0 #f1f1f1, inset -2px -2px 0 #777, 0 18px 48px rgba(0, 0, 0, 0.7);
+  max-width: min(calc(100vw - 32px), 1180px);
+  max-height: calc(100vh - 24px);
+  padding: 22px;
+  gap: 18px;
+  border: 1px solid #2a3850;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #111a2b 0%, #0c1422 100%);
+  color: #e7edf7;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  scrollbar-color: #43536b #141f31;
 }
 
-.mc-window--inventory .mc-window-title {
-  margin-bottom: 9px;
-  border-bottom-color: #858585;
-  color: #383838;
-  font-size: 13px;
-  text-shadow: 1px 1px 0 #f4f4f4;
+.mc-window--survival-inventory .mc-window-main {
+  width: 610px;
+  max-width: 100%;
 }
 
-.mc-window--inventory .mc-window-hint {
-  max-width: 366px;
-  border-top-color: #8d8d8d;
-  color: #555;
-  overflow-wrap: anywhere;
+.mc-window--survival-inventory .mc-window-close {
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #34445b;
+  border-radius: 11px;
+  background: #19263a;
+  color: #afbdd0;
+  font: 20px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+  box-shadow: none;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
-.mc-window--inventory .mc-window-close {
-  border-color: #454545;
-  background: linear-gradient(180deg, #ddd, #aaa);
-  color: #3a3a3a;
-  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #777;
+.mc-window--survival-inventory .mc-window-close:hover {
+  border-color: #fb7185;
+  background: rgba(251, 113, 133, 0.14);
+  color: #fecdd3;
 }
 
-.mc-window--inventory .mc-window-close:hover {
-  background: linear-gradient(180deg, #d7897d, #a54f43);
-  color: #fff;
+.mc-window--survival-inventory .mc-window-close:focus-visible,
+.mc-window--survival-inventory .inv-slot:focus-visible,
+.mc-window--survival-inventory .recipe-filter:focus-visible,
+.mc-window--survival-inventory .recipe-entry:focus-visible,
+.mc-window--survival-inventory .recipe-book-toggle:focus-visible {
+  outline: 2px solid #67e8d1;
+  outline-offset: 3px;
+}
+
+.inventory-screen-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 38px 18px 0;
+}
+
+.inventory-screen-copy {
+  min-width: 0;
+}
+
+.inventory-eyebrow {
+  margin-bottom: 5px;
+  color: #6ee7d2;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.17em;
+}
+
+.inventory-screen-title {
+  color: #f2f6fc;
+  font-size: 24px;
+  font-weight: 720;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+
+.inventory-screen-description {
+  margin-top: 5px;
+  color: #9aa9bd;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.mc-window--survival-inventory .inventory-recipe-toggle {
+  flex: 0 0 auto;
+  align-self: center;
+  margin: 0;
+  padding: 9px 13px;
+  border: 1px solid #31425a;
+  border-radius: 10px;
+  background: #19263a;
+  color: #d7e2f1;
+  font: 650 11px Inter, ui-sans-serif, system-ui, sans-serif;
+  box-shadow: none;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.mc-window--survival-inventory .inventory-recipe-toggle:hover {
+  border-color: #67e8d1;
+  background: #20344a;
+  transform: translateY(-1px);
 }
 
 .survival-inventory-top {
-  grid-template-columns: max-content max-content max-content;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 13px;
-  padding: 12px;
-  border: 2px solid #888;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(90, 90, 90, 0.08));
-  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.55), inset -2px -2px 0 rgba(75, 75, 75, 0.24);
+  display: grid;
+  grid-template-columns: minmax(108px, 0.82fr) minmax(160px, 1fr) minmax(228px, 1.3fr);
+  align-items: stretch;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 
-.inventory-equipment {
+.inventory-card,
+.mc-window--survival-inventory .inventory-storage-panel {
+  min-width: 0;
+  border: 1px solid #293950;
+  border-radius: 15px;
+  background: linear-gradient(155deg, #19263a, #141f31 78%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 8px 24px rgba(3, 8, 17, 0.18);
+}
+
+.inventory-equipment,
+.inventory-crafting {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  gap: 14px;
+  padding: 14px;
 }
 
-.inventory-section-label {
-  width: 100%;
-  padding: 0 0 4px;
-  border-bottom: 1px solid #898989;
-  color: #424242;
-  font-size: 11px;
-  font-weight: bold;
-  line-height: 1;
-  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.78);
+.inventory-card-heading,
+.mc-window--survival-inventory .inventory-storage-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.inventory-card-title,
+.mc-window--survival-inventory .inventory-storage-title {
+  color: #eef4fc;
+  font-size: 12px;
+  font-weight: 670;
+  letter-spacing: -0.015em;
+}
+
+.inventory-card-note,
+.mc-window--survival-inventory .inventory-storage-capacity {
+  color: #7f91a9;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  white-space: nowrap;
+}
+
+.armor-slots {
+  grid-template-columns: repeat(2, var(--mc-slot-size));
+  justify-content: center;
+  gap: var(--mc-slot-gap);
+  margin: auto 0;
 }
 
 .player-preview {
-  width: 126px;
-  gap: 5px;
-  padding: 7px 8px 6px;
-  border: 2px solid #505d64;
-  background: linear-gradient(180deg, #b9d1df 0%, #93b3c4 61%, #82966d 62%, #9da778 100%);
-  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.72), inset -1px -1px 0 rgba(40, 50, 44, 0.38), 0 2px 0 rgba(0, 0, 0, 0.15);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-items: initial;
+  gap: 10px;
+  width: auto;
+  min-height: 230px;
+  padding: 14px;
+  border: 1px solid #293950;
+  border-radius: 15px;
+  background: linear-gradient(160deg, #1a2e45, #17253a 54%, #202c41);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(3, 8, 17, 0.18);
 }
 
 .player-preview-title {
-  padding-bottom: 4px;
-  border-bottom-color: rgba(57, 69, 64, 0.32);
-  color: #343a35;
-  font-size: 10px;
-  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.48);
+  width: auto;
+  padding: 0;
+  border: 0;
+  color: #eef4fc;
+  font-size: 12px;
+  font-weight: 670;
+  text-align: left;
+  text-shadow: none;
+  text-transform: none;
+}
+
+.player-preview-stage {
+  display: grid;
+  flex: 1;
+  min-height: 154px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(133, 173, 202, 0.12);
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 50% 82%, rgba(80, 196, 184, 0.16), transparent 49%),
+    linear-gradient(180deg, rgba(90, 135, 174, 0.12), rgba(25, 39, 58, 0.3));
 }
 
 .player-preview-skin {
-  width: 88px;
-  height: 132px;
+  width: 96px;
+  height: 144px;
   image-rendering: pixelated;
-  filter: drop-shadow(1px 2px 0 rgba(35, 44, 38, 0.28));
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.35));
+}
+
+.player-preview-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.player-preview-armor-label {
+  color: #8da1b7;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
 }
 
 .player-preview-armor {
-  color: #3e4937;
-  font-size: 10px;
-  font-weight: bold;
-  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.48);
+  display: grid;
+  min-width: 25px;
+  min-height: 25px;
+  place-items: center;
+  border: 1px solid rgba(103, 232, 209, 0.3);
+  border-radius: 8px;
+  background: rgba(103, 232, 209, 0.1);
+  color: #9bf3e0;
+  font-size: 11px;
+  font-weight: 750;
 }
 
 .inventory-crafting {
-  min-width: max-content;
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
+  justify-content: space-between;
+  min-width: 0;
 }
 
 .inventory-crafting-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
+  margin: auto 0;
 }
 
-.inventory-crafting-row > div:nth-child(2) {
-  color: #555;
-  font-weight: bold;
-  text-shadow: 1px 1px 0 #fff;
+.inventory-crafting-row > .inv-grid {
+  grid-template-columns: repeat(2, var(--mc-slot-size));
+  gap: var(--mc-slot-gap);
 }
 
-.mc-window--inventory .inv-slot {
-  background: linear-gradient(145deg, #969696, #808080);
-  border: 2px solid #565656;
-  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.2), inset -1px -1px 0 rgba(0, 0, 0, 0.24);
+.inventory-crafting-arrow {
+  color: #7e94ad;
+  font-size: 19px;
+  font-weight: 500;
 }
 
-.mc-window--inventory .inv-slot:hover,
-.mc-window--inventory .inv-slot:focus-visible {
-  background: linear-gradient(145deg, #aaa, #929292);
-  filter: brightness(1.05);
+.inventory-crafting-row > .inv-slot {
+  flex: 0 0 var(--mc-slot-size);
 }
 
-.mc-window--inventory .slot-count {
-  color: #fff;
-  text-shadow: 1px 1px 0 #222, -1px -1px 0 #222, 1px -1px 0 #222, -1px 1px 0 #222;
+.mc-window--survival-inventory .inventory-storage-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.mc-window--survival-inventory .inventory-storage-heading {
+  min-height: 20px;
+}
+
+.mc-window--survival-inventory .inventory-storage-title {
+  font-size: 12px;
+}
+
+.mc-window--survival-inventory .inventory-storage-capacity {
+  font-size: 9px;
 }
 
 .inventory-storage-grid {
@@ -2074,41 +2228,369 @@ html, body {
   border-top: 2px solid #929292;
 }
 
-@media (max-width: 560px) {
-  .mc-window--inventory {
-    padding: 12px;
+.mc-window--survival-inventory .inventory-storage-grid {
+  grid-template-columns: repeat(9, var(--mc-slot-size));
+  justify-content: center;
+  gap: var(--mc-slot-gap);
+  margin: 0 auto;
+}
+
+.mc-window--survival-inventory .inventory-quickbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 13px;
+  border-top: 1px solid #293950;
+}
+
+.mc-window--survival-inventory .inventory-quickbar-heading {
+  min-height: 16px;
+}
+
+.inventory-hotbar-grid {
+  grid-template-columns: repeat(9, var(--mc-slot-size));
+}
+
+.mc-window--survival-inventory .inventory-hotbar-grid {
+  justify-content: center;
+  gap: var(--mc-slot-gap);
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+.mc-window--survival-inventory .inv-slot {
+  width: var(--mc-slot-size);
+  height: var(--mc-slot-size);
+  border: 1px solid #3a4c65;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #202e43, #182438);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 -2px 0 rgba(3, 8, 16, 0.24);
+  transition: border-color 130ms ease, background-color 130ms ease, transform 130ms ease, box-shadow 130ms ease;
+}
+
+.mc-window--survival-inventory .inv-slot:hover,
+.mc-window--survival-inventory .inv-slot:focus-visible {
+  border-color: #67e8d1;
+  background: #243a4e;
+  filter: none;
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 2px rgba(103, 232, 209, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mc-window--survival-inventory .inv-slot:active {
+  transform: translateY(0);
+}
+
+.mc-window--survival-inventory .slot-img {
+  width: calc(var(--mc-slot-size) - 8px);
+  height: calc(var(--mc-slot-size) - 8px);
+  image-rendering: pixelated;
+}
+
+.mc-window--survival-inventory .slot-count {
+  right: 3px;
+  bottom: 1px;
+  color: #fff;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 10px;
+  text-shadow: 0 1px 3px #000, 1px 1px 1px #000;
+}
+
+.mc-window--survival-inventory .slot-durability {
+  height: 4px;
+  border: 1px solid #0b111c;
+  border-radius: 4px;
+}
+
+.mc-window--survival-inventory .mc-window-hint {
+  max-width: none;
+  margin-top: 14px;
+  padding: 12px 2px 0;
+  border-top: 1px solid #293950;
+  color: #8192a8;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mc-window--survival-inventory .recipe-book {
+  flex: 0 0 286px;
+  width: 286px;
+  max-height: min(72vh, 640px);
+  min-height: 320px;
+  gap: 11px;
+  padding: 15px;
+  border: 1px solid #293950;
+  border-radius: 15px;
+  background: linear-gradient(155deg, #19263a, #111b2b 78%);
+  color: #e7edf7;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 8px 24px rgba(3, 8, 17, 0.2);
+}
+
+.mc-window--survival-inventory .recipe-book-header {
+  gap: 10px;
+  padding-bottom: 11px;
+  border-bottom-color: #304158;
+}
+
+.mc-window--survival-inventory .recipe-book-mark {
+  border-color: #3a586b;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #24545b, #1b384b);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.mc-window--survival-inventory .recipe-book-title {
+  color: #f0f5fc;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+}
+
+.mc-window--survival-inventory .recipe-book-subtitle {
+  color: #8fa1b8;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 10px;
+}
+
+.mc-window--survival-inventory .recipe-search-wrap {
+  border-color: #34465d;
+  border-radius: 10px;
+  background: #111b2b;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.24);
+}
+
+.mc-window--survival-inventory .recipe-search-wrap:focus-within {
+  border-color: #67e8d1;
+  box-shadow: 0 0 0 3px rgba(103, 232, 209, 0.1);
+}
+
+.mc-window--survival-inventory .recipe-search-icon::before {
+  border-color: #93a6bc;
+}
+
+.mc-window--survival-inventory .recipe-search-icon::after {
+  background: #93a6bc;
+}
+
+.mc-window--survival-inventory .recipe-search {
+  color: #e5edf8;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.mc-window--survival-inventory .recipe-search::placeholder {
+  color: #72849b;
+}
+
+.mc-window--survival-inventory .recipe-filter {
+  border-color: #34465d;
+  border-radius: 8px;
+  background: #1c2a3e;
+  color: #aebdd0;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.mc-window--survival-inventory .recipe-filter[aria-pressed="true"] {
+  border-color: #368a82;
+  background: #1d494d;
+  color: #9af1df;
+}
+
+.mc-window--survival-inventory .recipe-filter-indicator {
+  border-radius: 4px;
+}
+
+.mc-window--survival-inventory .recipe-filter[aria-pressed="true"] .recipe-filter-indicator {
+  background: #6ee7d2;
+  box-shadow: inset 0 0 0 2px #1d494d;
+}
+
+.mc-window--survival-inventory .recipe-status {
+  color: #8295ad;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.mc-window--survival-inventory .recipe-list {
+  gap: 7px;
+  scrollbar-color: #43536b #141f31;
+}
+
+.mc-window--survival-inventory .recipe-entry {
+  border-color: #2e4057;
+  border-radius: 10px;
+  background: #1a273a;
+  color: #dce5f1;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.mc-window--survival-inventory .recipe-entry:hover,
+.mc-window--survival-inventory .recipe-entry:focus-visible,
+.mc-window--survival-inventory .recipe-entry.selected {
+  border-color: #4a9d91;
+  background: #21364a;
+  box-shadow: 0 0 0 2px rgba(103, 232, 209, 0.1);
+  transform: translateY(-1px);
+}
+
+.mc-window--survival-inventory .recipe-entry-icon {
+  border-color: #31455b;
+  border-radius: 8px;
+  background: #101a2a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.mc-window--survival-inventory .recipe-entry-status {
+  border-color: #385b52;
+  border-radius: 5px;
+  background: #203b39;
+  color: #8de5cb;
+}
+
+.mc-window--survival-inventory .recipe-entry.unavailable {
+  border-color: #303c4d;
+  background: #172233;
+  color: #98a5b6;
+}
+
+.mc-window--survival-inventory .recipe-entry.unavailable .recipe-entry-icon {
+  background: #121b29;
+}
+
+.mc-window--survival-inventory .recipe-entry.unavailable .recipe-entry-status {
+  border-color: #544a3a;
+  background: #332d25;
+  color: #d0b38b;
+}
+
+.mc-window--survival-inventory .recipe-empty,
+.mc-window--survival-inventory .recipe-keyboard-hint {
+  color: #8295ad;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.mc-window--survival-inventory .recipe-keyboard-hint {
+  border-top-color: #304158;
+}
+
+@media (max-width: 900px) {
+  .mc-window--survival-inventory {
+    width: min(100%, 700px);
+    max-width: calc(100vw - 24px);
+    flex-direction: column;
+    gap: 14px;
   }
 
-  .survival-inventory-top {
-    grid-template-columns: max-content minmax(76px, max-content) max-content;
-    gap: 7px;
-    padding: 8px;
+  .mc-window--survival-inventory .mc-window-main {
+    order: 1;
+    width: 100%;
   }
 
-  .player-preview {
-    width: clamp(76px, 25vw, 104px);
-    padding: 6px 3px 5px;
+  .mc-window--survival-inventory .recipe-book {
+    order: 2;
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 230px;
+    max-height: min(34vh, 320px);
   }
 
-  .player-preview-skin {
-    width: clamp(60px, 19vw, 72px);
-    height: auto;
-  }
-
-  .inventory-crafting-row {
-    gap: 5px;
+  .mc-window--survival-inventory .recipe-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 360px) {
-  :root {
-    --mc-slot-size: clamp(27px, 8.4vw, 30px);
+@media (max-width: 680px) {
+  .mc-window--survival-inventory {
+    padding: 16px;
+  }
+
+  .inventory-screen-heading {
+    align-items: flex-start;
+    margin: 0 34px 15px 0;
+  }
+
+  .inventory-screen-title {
+    font-size: 21px;
   }
 
   .survival-inventory-top {
-    grid-template-columns: max-content minmax(64px, max-content) max-content;
-    gap: 4px;
-    padding: 6px;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+
+  .inventory-equipment,
+  .inventory-crafting,
+  .player-preview {
+    padding: 12px;
+  }
+
+  .inventory-crafting {
+    grid-column: 1 / -1;
+    min-height: 116px;
+  }
+
+  .inventory-crafting-row {
+    margin: 0;
+  }
+
+  .player-preview {
+    min-height: 178px;
+  }
+
+  .player-preview-stage {
+    min-height: 108px;
+  }
+
+  .player-preview-skin {
+    width: 68px;
+    height: 102px;
+  }
+
+  .mc-window--survival-inventory .recipe-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .mc-window--survival-inventory {
+    --mc-slot-size: clamp(24px, calc((100vw - 116px) / 9), 30px);
+    padding: 12px;
+  }
+
+  .inventory-screen-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-right: 32px;
+  }
+
+  .inventory-screen-description {
+    font-size: 10px;
+  }
+
+  .mc-window--survival-inventory .inventory-recipe-toggle {
+    padding: 7px 10px;
+    font-size: 10px;
+  }
+
+  .survival-inventory-top {
+    gap: 8px;
+  }
+
+  .inventory-equipment,
+  .inventory-crafting,
+  .player-preview {
+    padding: 10px;
+  }
+
+  .inventory-storage-panel {
+    gap: 12px;
+    padding: 12px 8px;
+  }
+
+  .mc-window--survival-inventory .recipe-book {
+    min-height: 210px;
+    max-height: min(36vh, 270px);
+    padding: 12px;
   }
 }
 
