@@ -539,21 +539,68 @@ export class TextureAtlas {
 
     // Chest
     for (const tid of [TexId.ChestTop, TexId.ChestSide, TexId.ChestFront]) {
-      fillNoisy(L[tid], 520 + tid, [164, 116, 46], 10, 2, 1);
+      fillNoisy(L[tid], 520 + tid, [155, 99, 42], 8, 3, 1);
+    }
+
+    for (const tid of [TexId.ChestSide, TexId.ChestFront]) {
       for (let i = 0; i < 16; i++) {
-        setPx(L[tid], i, 0, 74, 48, 18);
-        setPx(L[tid], i, 15, 74, 48, 18);
-        setPx(L[tid], 0, i, 74, 48, 18);
-        setPx(L[tid], 15, i, 74, 48, 18);
+        setPx(L[tid], i, 0, 92, 53, 22);
+        setPx(L[tid], i, 15, 76, 43, 18);
+        setPx(L[tid], 0, i, 76, 43, 18);
+        setPx(L[tid], 15, i, 76, 43, 18);
+        setPx(L[tid], 1, i, 178, 119, 53);
+        setPx(L[tid], 2, i, 125, 75, 30);
+        setPx(L[tid], 13, i, 178, 119, 53);
+        setPx(L[tid], 14, i, 92, 53, 22);
+      }
+      for (let x = 2; x < 14; x++) {
+        setPx(L[tid], x, 3, 188, 130, 59);
+        setPx(L[tid], x, 4, 83, 47, 19);
+        setPx(L[tid], x, 5, 110, 64, 25);
       }
     }
+
+    for (let i = 0; i < 16; i++) {
+      setPx(L[TexId.ChestTop], i, 0, 76, 43, 18);
+      setPx(L[TexId.ChestTop], i, 15, 76, 43, 18);
+      setPx(L[TexId.ChestTop], 0, i, 76, 43, 18);
+      setPx(L[TexId.ChestTop], 15, i, 76, 43, 18);
+      setPx(L[TexId.ChestTop], i, 1, 188, 130, 59);
+      setPx(L[TexId.ChestTop], 1, i, 188, 130, 59);
+      setPx(L[TexId.ChestTop], i, 14, 108, 63, 25);
+      setPx(L[TexId.ChestTop], 14, i, 108, 63, 25);
+    }
+    for (let x = 2; x < 14; x++) {
+      setPx(L[TexId.ChestTop], x, 7, 188, 130, 59);
+      setPx(L[TexId.ChestTop], x, 8, 83, 47, 19);
+    }
+    for (let y = 2; y < 14; y++) {
+      setPx(L[TexId.ChestTop], 7, y, 108, 63, 25);
+      setPx(L[TexId.ChestTop], 8, y, 188, 130, 59);
+    }
+
+    for (const x of [3, 12]) {
+      setPx(L[TexId.ChestSide], x, 3, 91, 83, 65);
+      setPx(L[TexId.ChestSide], x, 5, 91, 83, 65);
+      setPx(L[TexId.ChestFront], x, 3, 91, 83, 65);
+      setPx(L[TexId.ChestFront], x, 5, 91, 83, 65);
+    }
+    for (let y = 3; y <= 7; y++) {
+      setPx(L[TexId.ChestFront], 6, y, 78, 47, 23);
+      setPx(L[TexId.ChestFront], 9, y, 78, 47, 23);
+    }
+    for (let x = 6; x <= 9; x++) {
+      setPx(L[TexId.ChestFront], x, 3, 78, 47, 23);
+      setPx(L[TexId.ChestFront], x, 7, 78, 47, 23);
+    }
     for (let x = 0; x < 16; x++) {
-      setPx(L[TexId.ChestSide], x, 4, 58, 38, 14);
       setPx(L[TexId.ChestFront], x, 4, 58, 38, 14);
     }
-    for (let y = 3; y <= 6; y++) {
-      for (let x = 7; x <= 8; x++) setPx(L[TexId.ChestFront], x, y, 215, 220, 228);
-    }
+    setPx(L[TexId.ChestFront], 7, 4, 222, 211, 176);
+    setPx(L[TexId.ChestFront], 8, 4, 222, 211, 176);
+    setPx(L[TexId.ChestFront], 7, 5, 51, 42, 30);
+    setPx(L[TexId.ChestFront], 8, 5, 51, 42, 30);
+    setPx(L[TexId.ChestFront], 7, 6, 51, 42, 30);
 
     // TNT
     fillNoisy(L[TexId.TntTop], 530, [148, 56, 36], 16, 1, 1);
