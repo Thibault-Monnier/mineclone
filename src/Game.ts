@@ -1922,8 +1922,7 @@ export class Game {
     this.ui.updateHUD(
       this.player,
       this.cameraMode === 'first-person',
-      attackProgress,
-      this.targetHit ? getBlockDef(this.targetHit.blockId).name : null
+      attackProgress
     );
     this.ui.updateF3({
       fps: this.currentFps,

@@ -310,7 +310,7 @@ describe('HUD focus prompt', () => {
 });
 
 describe('block targeting HUD', () => {
-  it('shows an escaped block name and clear mouse action hints in first person', () => {
+  it('does not show a persistent block popup while targeting a block', () => {
     const hudEl = {
       style: { display: 'block' },
       innerHTML: '',
@@ -340,15 +340,15 @@ describe('block targeting HUD', () => {
       xpProgress: 0,
     };
 
-    ui.updateHUD(player as never, true, 1, 'Stone <script>');
+    ui.updateHUD(player as never, true, 1);
 
-    expect(hudEl.innerHTML).toContain('class="target-feedback"');
-    expect(hudEl.innerHTML).toContain('Stone &lt;script&gt;');
-    expect(hudEl.innerHTML).toContain('Left</kbd> Mine');
-    expect(hudEl.innerHTML).toContain('Right</kbd> Use');
-    expect(hudEl.innerHTML).toContain('Middle</kbd> Pick');
+    expect(hudEl.innerHTML).not.toContain('class="target-feedback"');
+    expect(hudEl.innerHTML).not.toContain('Stone');
+    expect(hudEl.innerHTML).not.toContain('Left</kbd> Mine');
+    expect(hudEl.innerHTML).not.toContain('Right</kbd> Use');
+    expect(hudEl.innerHTML).not.toContain('Middle</kbd> Pick');
 
-    ui.updateHUD(player as never, false, 1, 'Stone');
+    ui.updateHUD(player as never, false, 1);
 
     expect(hudEl.innerHTML).not.toContain('class="target-feedback"');
   });

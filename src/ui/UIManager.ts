@@ -2094,7 +2094,7 @@ export class UIManager {
     this.tooltipEl.style.display = 'block';
   }
 
-  updateHUD(player: Player, showCrosshair = true, attackProgress = 1, targetBlockName?: string | null): void {
+  updateHUD(player: Player, showCrosshair = true, attackProgress = 1): void {
     if (!this.hudEl || !this.overlayEl) return;
 
     // Vignette overlays
@@ -2204,13 +2204,9 @@ export class UIManager {
     const attackIndicator = showCombatHud
       ? `<div class="attack-cooldown" aria-hidden="true"><div class="attack-cooldown-fill" style="width:${Math.round(Math.max(0, Math.min(1, attackProgress)) * 100)}%"></div></div>`
       : '';
-    const targetFeedback = showCombatHud && targetBlockName
-      ? `<div class="target-feedback" aria-hidden="true"><span class="target-name">${this.esc(targetBlockName)}</span><span class="target-controls"><kbd>Left</kbd> Mine <kbd>Right</kbd> Use${player.gamemode === 'creative' ? ' <kbd>Middle</kbd> Pick' : ''}</span></div>`
-      : '';
     const nextHudHtml = `
       ${showCombatHud ? '<div class="crosshair"></div>' : ''}
       ${attackIndicator}
-      ${targetFeedback}
       <div class="hud-bottom">
         <div class="hud-item-label">${this.esc(this.actionLabelText)}</div>
         ${barsHtml}
