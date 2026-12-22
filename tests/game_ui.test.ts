@@ -299,3 +299,48 @@ describe('HUD focus prompt', () => {
     expect(hudEl.innerHTML).not.toContain('Click to lock cursor');
   });
 });
+
+describe('block targeting HUD', () => {
+  it('shows an escaped block name and clear mouse action hints in first person', () => {
+    const hudEl = {
+      style: { display: 'block' },
+      innerHTML: '',
+      querySelector: vi.fn(() => null),
+    } as unknown as HTMLElement;
+    const ui = Object.create(UIManager.prototype) as unknown as UIManager;
+    Object.assign(ui, {
+      actionLabelText: '',
+      actionLabelUntil: 0,
+      chatMessages: [],
+      hudEl,
+      lastHudHtml: '',
+      lastOverlayBackground: '',
+      mode: 'playing',
+      overlayEl: { style: { background: '' } },
+      renderChatHistory: vi.fn(),
+    });
+    const player = {
+      hurtTimer: 0,
+      eyesInLava: false,
+      eyesInWater: false,
+      portalTimer: 0,
+      fireTicks: 0,
+      gamemode: 'creative',
+      inventory: [],
+      selectedHotbar: 0,
+      xpProgress: 0,
+    };
+
+    ui.updateHUD(player as never, true, 1, 'Stone <script>');
+
+    expect(hudEl.innerHTML).toContain('class="target-feedback"');
+    expect(hudEl.innerHTML).toContain('Stone &lt;script&gt;');
+    expect(hudEl.innerHTML).toContain('Left</kbd> Mine');
+    expect(hudEl.innerHTML).toContain('Right</kbd> Use');
+    expect(hudEl.innerHTML).toContain('Middle</kbd> Pick');
+
+    ui.updateHUD(player as never, false, 1, 'Stone');
+
+    expect(hudEl.innerHTML).not.toContain('class="target-feedback"');
+  });
+});
