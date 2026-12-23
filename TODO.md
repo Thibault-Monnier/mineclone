@@ -5,14 +5,6 @@ Outstanding work from session notes dated 2026-12-22 and the 2026-12-23 fidelity
 ## Gameplay and world interactions
 
 - Add a synchronous save path for `beforeunload`.
-- Support continuous right-click placement.
-- Use ray–AABB hit detection for melee attacks.
-- Add line-of-sight checks for shearing and breeding.
-- Reuse `tempAtlas` rather than rebuilding it unnecessarily.
-- Implement the currently no-op `handleResize` behavior.
-- Keep `tpsCounter` behavior correct while paused.
-- Make `/clear` clear armor and accept the `minecraft:` prefix for `/give`.
-- Check replaceability before placing doors and beds.
 
 ## Deferred systems
 
