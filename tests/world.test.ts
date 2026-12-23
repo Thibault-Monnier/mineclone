@@ -70,7 +70,18 @@ describe('Chunk, WorldGen & Lighting', () => {
     expect(chunk.getSkyLight(0, 12, 0)).toBe(15);
     expect(chunk.getSkyLight(0, 11, 0)).toBe(14);
     expect(chunk.getSkyLight(0, 10, 0)).toBe(0);
+    expect(chunk.getHeight(1, 0)).toBe(201);
     expect(chunk.getSkyLight(1, 180, 0)).toBe(14);
+  });
+
+  it('initializes skylight above an empty chunk without allocating sections', () => {
+    const chunk = new Chunk(0, 0);
+
+    initChunkLighting(chunk, 'overworld');
+
+    expect(chunk.getHeight(8, 8)).toBe(0);
+    expect(chunk.getSkyLight(8, 255, 8)).toBe(15);
+    expect(chunk.subChunks.every((section) => section === null)).toBe(true);
   });
 
   it('updates block light when redstone ore metadata activates or deactivates it', () => {
