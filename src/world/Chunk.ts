@@ -341,7 +341,6 @@ export function deserializeChunk(data: SerializedChunk, fallbackDimension: Dimen
   for (const be of data.blockEntities) {
     chunk.blockEntities.set(be.key, be.data);
   }
-  chunk.recomputeHeightMap();
   initChunkLighting(chunk, dimension);
   chunk.populated = true;
   chunk.lit = true;
