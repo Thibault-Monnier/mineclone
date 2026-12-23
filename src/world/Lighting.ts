@@ -1,4 +1,4 @@
-import { ALL_BLOCKS, BlockId } from '../registry/blocks';
+import { BlockId, getBlockDef } from '../registry/blocks';
 import { CHUNK_H, Chunk, DimensionId } from './Chunk';
 
 export interface WorldAccess {
@@ -21,54 +21,39 @@ const DIRS: ReadonlyArray<[number, number, number]> = [
   [0, 0, -1],
 ];
 
-const MAX_BLOCK_ID = ALL_BLOCKS.reduce((max, block) => Math.max(max, block.id), 0);
-const LIGHT_OPACITY = new Uint8Array(MAX_BLOCK_ID + 1);
-const LIGHT_EMISSION = new Uint8Array(MAX_BLOCK_ID + 1);
-for (const block of ALL_BLOCKS) {
-  LIGHT_OPACITY[block.id] = block.lightOpacity;
-  LIGHT_EMISSION[block.id] = block.lightEmission;
-}
-
 function getOpacity(blockId: number): number {
-  return LIGHT_OPACITY[blockId] ?? 0;
+  if (blockId === BlockId.Air) return 0;
+  return getBlockDef(blockId).lightOpacity;
 }
 
 function getEmission(blockId: number, meta = 0): number {
+  if (blockId === BlockId.Air) return 0;
   if (blockId === BlockId.RedstoneOre) return (meta & 4) !== 0 ? 9 : 0;
-  return LIGHT_EMISSION[blockId] ?? 0;
+  return getBlockDef(blockId).lightEmission;
 }
 
 /**
  * Fast initial lighting pass for a single freshly generated chunk (runs in worker or main thread).
  */
 export function initChunkLighting(chunk: Chunk, dimension: DimensionId): void {
+  chunk.recomputeHeightMap();
   const isOverworld = dimension === 'overworld';
-  const subChunks = chunk.subChunks;
-  const skyVals = chunk.skyLightValues;
-  let highestSubChunk = subChunks.length - 1;
-  while (highestSubChunk >= 0 && !subChunks[highestSubChunk]) highestSubChunk--;
-  if (isOverworld) {
-    skyVals.fill(15, (highestSubChunk + 1) * 16 * 256);
-  }
 
   // Ring/flat array queues storing packed local coords: (y << 8) | (lz << 4) | lx
   const skyQueue: number[] = [];
   const blockQueue: number[] = [];
 
   for (let lz = 0; lz < 16; lz++) {
-    const lzShift = lz << 4;
     for (let lx = 0; lx < 16; lx++) {
       let sky = isOverworld ? 15 : 0;
-      let height = 0;
-      const colIdx = lzShift | lx;
-      for (let sy = highestSubChunk; sy >= 0; sy--) {
-        const sc = subChunks[sy];
+      for (let sy = 15; sy >= 0; sy--) {
+        const sc = chunk.subChunks[sy];
         const yBase = sy << 4;
         if (!sc) {
           if (isOverworld) {
             if (sky > 0) {
               for (let ly = 15; ly >= 0; ly--) {
-                skyVals[((yBase + ly) << 8) | colIdx] = sky;
+                chunk.initializeSkyLight(lx, yBase + ly, lz, sky);
               }
             }
           }
@@ -76,15 +61,15 @@ export function initChunkLighting(chunk: Chunk, dimension: DimensionId): void {
         }
         const scBlocks = sc.blocks;
         const scLight = sc.light;
+        const colIdx = (lz << 4) | lx;
         for (let ly = 15; ly >= 0; ly--) {
           const y = yBase + ly;
           const idx = (ly << 8) | colIdx;
           const id = scBlocks[idx];
-          const opacity = id === BlockId.Air ? 0 : getOpacity(id);
-          if (height === 0 && opacity > 0) height = y + 1;
           if (isOverworld) {
+            const opacity = id === BlockId.Air ? 0 : getOpacity(id);
             sky = opacity >= 15 ? 0 : Math.max(0, sky - opacity);
-            skyVals[(y << 8) | colIdx] = sky;
+            chunk.skyLightValues[(y << 8) | colIdx] = sky;
           }
 
           if (id === BlockId.Air) {
@@ -98,12 +83,13 @@ export function initChunkLighting(chunk: Chunk, dimension: DimensionId): void {
           }
         }
       }
-      chunk.heightMap[colIdx] = height;
     }
   }
   chunk.finishSkyLightInitialization();
 
   // Seed sky BFS along height transitions & attenuated columns inside chunk
+  const skyVals = chunk.skyLightValues;
+  const subChunks = chunk.subChunks;
   if (isOverworld) {
     for (let lz = 0; lz < 16; lz++) {
       const lzShift = lz << 4;

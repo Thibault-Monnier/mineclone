@@ -65,10 +65,6 @@ export class WorldGenerator {
   private readonly caveBGrid = new Float32Array(5 * 5 * 65);
   private readonly caveRoomGrid = new Float32Array(5 * 5 * 16);
   private readonly rockGrid = new Float32Array(5 * 5 * 65);
-  private readonly caveAColumn = new Float64Array(65);
-  private readonly caveBColumn = new Float64Array(65);
-  private readonly caveRoomColumn = new Float64Array(16);
-  private readonly rockColumn = new Float64Array(65);
   private readonly colHeights = new Uint16Array(256);
   private readonly colBiomes = new Uint8Array(256);
   private readonly colAquifers = new Int16Array(256);
@@ -221,28 +217,26 @@ export class WorldGenerator {
     }
   }
 
-  private fillGridColumn(grid: Float32Array, lx: number, lz: number, gyCount: number, samples: Float64Array): void {
+  private sampleGrid3D(grid: Float32Array, lx: number, y: number, lz: number, gyCount: number): number {
     const gx = lx >> 2;
     const gz = lz >> 2;
+    const gy = y >> 2;
     const tx = (lx & 3) * 0.25;
     const tz = (lz & 3) * 0.25;
-    const stride = 5 * gyCount;
-    const column = gx * stride + gz * gyCount;
-    for (let gy = 0; gy < gyCount; gy++) {
-      const i000 = column + gy;
-      const i100 = i000 + stride;
-      const i010 = i000 + gyCount;
-      const i110 = i100 + gyCount;
-      const c00 = grid[i000] + (grid[i100] - grid[i000]) * tx;
-      const c10 = grid[i010] + (grid[i110] - grid[i010]) * tx;
-      samples[gy] = c00 + (c10 - c00) * tz;
-    }
-  }
-
-  private sampleGridColumn(samples: Float64Array, y: number): number {
-    const gy = y >> 2;
     const ty = (y & 3) * 0.25;
-    return samples[gy] + (samples[gy + 1] - samples[gy]) * ty;
+    const sy = gyCount;
+    const sx = 5 * sy;
+    const i000 = gx * sx + gz * sy + gy;
+    const i100 = i000 + sx;
+    const i010 = i000 + sy;
+    const i110 = i100 + sy;
+    const c00 = grid[i000] + (grid[i100] - grid[i000]) * tx;
+    const c10 = grid[i010] + (grid[i110] - grid[i010]) * tx;
+    const c01 = grid[i000 + 1] + (grid[i100 + 1] - grid[i000 + 1]) * tx;
+    const c11 = grid[i010 + 1] + (grid[i110 + 1] - grid[i010 + 1]) * tx;
+    const c0 = c00 + (c10 - c00) * tz;
+    const c1 = c01 + (c11 - c01) * tz;
+    return c0 + (c1 - c0) * ty;
   }
 
   private generateOverworld(chunk: Chunk): void {
@@ -313,10 +307,6 @@ export class WorldGenerator {
         const biome = biomes[idx] as BiomeId;
         const height = heights[idx];
         const aquiferLevel = aquifers[idx];
-        this.fillGridColumn(caveAGrid, lx, lz, gyCount, this.caveAColumn);
-        this.fillGridColumn(caveBGrid, lx, lz, gyCount, this.caveBColumn);
-        this.fillGridColumn(caveRoomGrid, lx, lz, roomGyCount, this.caveRoomColumn);
-        this.fillGridColumn(rockGrid, lx, lz, gyCount, this.rockColumn);
         const sc0 = subChunks[0]!;
 
         // Bedrock 0..4 (always in subchunk 0)
@@ -333,9 +323,9 @@ export class WorldGenerator {
           let blockId = 0;
           // Carve caves below height
           if (y <= height && y > 4) {
-            const cA = this.sampleGridColumn(this.caveAColumn, y);
-            const isTunnel = cA > -0.075 && cA < 0.075 && Math.abs(this.sampleGridColumn(this.caveBColumn, y)) < 0.075;
-            const isChamber = !isTunnel && y < 58 && this.sampleGridColumn(this.caveRoomColumn, y) > 0.57;
+            const cA = this.sampleGrid3D(caveAGrid, lx, y, lz, gyCount);
+            const isTunnel = cA > -0.075 && cA < 0.075 && Math.abs(this.sampleGrid3D(caveBGrid, lx, y, lz, gyCount)) < 0.075;
+            const isChamber = !isTunnel && y < 58 && this.sampleGrid3D(caveRoomGrid, lx, y, lz, roomGyCount) > 0.57;
             if (isTunnel || isChamber) {
               // Avoid draining ocean directly through roof
               if (!(y >= height - 3 && height < SEA_LEVEL)) {
@@ -381,7 +371,7 @@ export class WorldGenerator {
                   blockId = BlockId.Dirt;
                 }
               } else {
-                const rock = this.sampleGridColumn(this.rockColumn, y);
+                const rock = this.sampleGrid3D(rockGrid, lx, y, lz, gyCount);
                 if (rock > 0.64) blockId = BlockId.Granite;
                 else if (rock < -0.64) blockId = BlockId.Diorite;
                 else if (Math.abs(rock) < 0.05) blockId = BlockId.Andesite;
