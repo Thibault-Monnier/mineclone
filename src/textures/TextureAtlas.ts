@@ -287,6 +287,8 @@ function drawMineralBlock(buf: Uint8Array, seed: number, cLight: [number, number
 
 export class TextureAtlas {
   readonly layers: Uint8Array[] = [];
+  private readonly layerCanvasCache = new Map<string, HTMLCanvasElement>();
+  private animatedFrame = -1;
 
   constructor() {
     for (let i = 0; i < TexId.Count; i++) {
@@ -1176,6 +1178,22 @@ export class TextureAtlas {
   /** Updates animated water, lava, nether portal, and fire textures cleanly. */
   updateAnimated(timeSec: number): void {
     const t = Math.floor(timeSec * 8);
+    if (t === this.animatedFrame) return;
+    this.animatedFrame = t;
+    for (const id of [
+      TexId.WaterStill,
+      TexId.WaterFlow,
+      TexId.LavaStill,
+      TexId.LavaFlow,
+      TexId.NetherPortal,
+      TexId.Fire,
+    ]) {
+      const prefix = `${id}:`;
+      for (const key of this.layerCanvasCache.keys()) {
+        if (key.startsWith(prefix)) this.layerCanvasCache.delete(key);
+      }
+    }
+
     // Water Still & Flow
     const ws = this.layers[TexId.WaterStill];
     const wf = this.layers[TexId.WaterFlow];
@@ -1227,6 +1245,10 @@ export class TextureAtlas {
 
   /** Used in UI icon rendering to read any texture layer directly. */
   renderLayerToCanvas(id: TexId, tintRGB?: [number, number, number]): HTMLCanvasElement {
+    const cacheKey = `${id}:${tintRGB?.join(',') ?? 'none'}`;
+    const cached = this.layerCanvasCache.get(cacheKey);
+    if (cached) return cached;
+
     const canvas = document.createElement('canvas');
     canvas.width = 16;
     canvas.height = 16;
@@ -1244,6 +1266,7 @@ export class TextureAtlas {
       }
     }
     ctx.putImageData(img, 0, 0);
+    this.layerCanvasCache.set(cacheKey, canvas);
     return canvas;
   }
 }
