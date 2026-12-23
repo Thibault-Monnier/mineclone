@@ -30,6 +30,14 @@ describe('Camera perspectives', () => {
     expect(front).toMatchObject({ z: -4, yaw: Math.PI, pitch: -0, showPlayer: true });
   });
 
+  it('uses the supplied eye height as the third-person camera pivot', () => {
+    const sneaking = getCameraPose(0, 0, 0, 0, 0, 'third-person-back', 4, 1.27);
+    const swimming = getCameraPose(0, 0, 0, 0, 0, 'third-person-back', 4, 0.4);
+
+    expect(sneaking.y).toBeCloseTo(0.9);
+    expect(swimming.y).toBeCloseTo(0.03);
+  });
+
   it('clips third-person cameras before opaque walls', () => {
     const world = {
       getBlock: (_x: number, y: number, z: number) => y === 1 && z === 2 ? 1 : 0,

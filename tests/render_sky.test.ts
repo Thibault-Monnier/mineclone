@@ -16,6 +16,17 @@ describe('SkyRenderer.computeSkyState', () => {
     expect(sunset.sunDir[1]).toBeCloseTo(0);
   });
 
+  it('wraps moon phases across eight-day cycles, including negative world time', () => {
+    const sky = Object.create(SkyRenderer.prototype) as SkyRenderer;
+    const getMoonPhase = (timeOfDayTicks: number) =>
+      sky.computeSkyState(timeOfDayTicks, 'overworld', 'clear', 0, false, false).moonPhase;
+
+    expect(getMoonPhase(0)).toBe(0);
+    expect(getMoonPhase(3 * 24000)).toBe(3 / 8);
+    expect(getMoonPhase(8 * 24000)).toBe(0);
+    expect(getMoonPhase(-24000)).toBe(7 / 8);
+  });
+
   it('blends the sky into water and lava fog colors', () => {
     const sky = Object.create(SkyRenderer.prototype) as SkyRenderer;
     const clear = sky.computeSkyState(6000, 'overworld', 'clear', 0, false, false);

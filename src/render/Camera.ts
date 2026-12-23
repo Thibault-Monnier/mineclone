@@ -2,6 +2,7 @@ import { getLookVector } from '../math/math';
 import { getBlockCollisionBoxes } from '../registry/blocks';
 
 export type CameraMode = 'first-person' | 'third-person-back' | 'third-person-front';
+export const THIRD_PERSON_CAMERA_PIVOT_OFFSET = 0.37;
 
 export interface CameraPose {
   x: number;
@@ -72,7 +73,7 @@ export function getCameraPose(
 
   const look = getLookVector(yaw, pitch);
   const offset = mode === 'third-person-back' ? -1 : 1;
-  const pivotY = y + eyeHeight - 0.37;
+  const pivotY = y + eyeHeight - THIRD_PERSON_CAMERA_PIVOT_OFFSET;
   const cameraDistance = collisionWorld
     ? clipCameraDistance(collisionWorld, x, pivotY, z, look.x * offset, look.y * offset, look.z * offset, distance)
     : distance;

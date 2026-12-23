@@ -31,7 +31,12 @@ import { WeatherType } from './render/SkyRenderer';
 import { WorldMetadata, WorldStorage } from './storage/WorldStorage';
 import { ItemIconRenderer } from './ui/ItemIconRenderer';
 import { GameOptions, UIManager, getBlockTargetDebugLabel, type ScreenMode } from './ui/UIManager';
-import { getCameraPose, nextCameraMode, type CameraMode } from './render/Camera';
+import {
+  getCameraPose,
+  nextCameraMode,
+  THIRD_PERSON_CAMERA_PIVOT_OFFSET,
+  type CameraMode,
+} from './render/Camera';
 import { DimensionId } from './world/Chunk';
 import { WorldType } from './world/WorldGen';
 import {
@@ -1797,13 +1802,16 @@ export class Game {
     const playerY = lerp(this.player.prevY, this.player.y, alpha);
     const playerZ = lerp(this.player.prevZ, this.player.z, alpha);
     const activeCameraMode = isMenu ? 'first-person' : this.cameraMode;
+    const eyeHeight = this.player.getEyeHeight();
     let cameraPose = getCameraPose(
       playerX,
       playerY,
       playerZ,
       this.player.yaw,
       this.player.pitch,
-      activeCameraMode
+      activeCameraMode,
+      4,
+      eyeHeight
     );
     if (cameraPose.showPlayer) {
       const obstructionYaw = activeCameraMode === 'third-person-back' ? this.player.yaw + Math.PI : this.player.yaw;
@@ -1811,7 +1819,7 @@ export class Game {
       const obstruction = raycastBlocks(
         this.world,
         playerX,
-        playerY + 1.25,
+        playerY + eyeHeight - THIRD_PERSON_CAMERA_PIVOT_OFFSET,
         playerZ,
         obstructionYaw,
         obstructionPitch,
@@ -1825,7 +1833,8 @@ export class Game {
         this.player.yaw,
         this.player.pitch,
         activeCameraMode,
-        distance
+        distance,
+        eyeHeight
       );
     } else {
       cameraPose.x = playerX + Math.cos(this.player.yaw) * bobSide;

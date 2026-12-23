@@ -2,11 +2,6 @@
 
 The following work was explicitly recorded as deferred in session notes dated 2026-12-22. It has not been revalidated against the current codebase.
 
-## Rendering and camera
-
-- Polish moon phase math in `src/render/Shaders.ts`.
-- Review `Camera.ts` eye-height and near-plane clipping.
-
 ## Gameplay and world interactions
 
 - Add a synchronous save path for `beforeunload`.

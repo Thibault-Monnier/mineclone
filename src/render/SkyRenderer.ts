@@ -8,6 +8,7 @@ import {
   translateMat4,
   Mat4,
   clamp,
+  floorMod,
   lerp,
 } from '../math/math';
 import { hashCoord2D } from '../math/noise';
@@ -321,7 +322,7 @@ export class SkyRenderer {
     }
 
     const dayNumber = Math.floor(timeOfDayTicks / 24000);
-    const moonPhase = (dayNumber % 8) / 8;
+    const moonPhase = floorMod(dayNumber, 8) / 8;
 
     return {
       skyLightLevel,
