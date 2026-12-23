@@ -2023,11 +2023,13 @@ export class UIManager {
   private updateTooltip(s: ItemStack | null): void {
     if (!this.tooltipEl) return;
     if (!s) {
+      this.tooltipEl.innerHTML = '';
       this.tooltipEl.style.display = 'none';
       return;
     }
     const def = getItemDef(s.id);
     if (!def) {
+      this.tooltipEl.innerHTML = '';
       this.tooltipEl.style.display = 'none';
       return;
     }
@@ -2168,7 +2170,8 @@ export class UIManager {
       this.hudEl.innerHTML = nextHudHtml;
     }
     const itemLabel = this.hudEl.querySelector('.hud-item-label') as HTMLElement | null;
-    if (itemLabel) itemLabel.style.opacity = String(labelOpacity);
+    const itemLabelOpacity = String(labelOpacity);
+    if (itemLabel && itemLabel.style.opacity !== itemLabelOpacity) itemLabel.style.opacity = itemLabelOpacity;
 
     // Refresh Furnace progress bars and slot contents if smelting progresses while open
     if (this.mode === 'furnace' && this.activeFurnace && this.modalEl) {
@@ -2181,10 +2184,12 @@ export class UIManager {
       const flameFill = this.modalEl.querySelector('.flame-fill') as HTMLElement | null;
       const progFill = this.modalEl.querySelector('.progress-fill') as HTMLElement | null;
       if (flameFill) {
-        flameFill.style.height = `${f.burnMax > 0 ? Math.round((f.burnTime / f.burnMax) * 100) : 0}%`;
+        const height = `${f.burnMax > 0 ? Math.round((f.burnTime / f.burnMax) * 100) : 0}%`;
+        if (flameFill.style.height !== height) flameFill.style.height = height;
       }
       if (progFill) {
-        progFill.style.width = `${Math.round((f.cookTime / 200) * 100)}%`;
+        const width = `${Math.round((f.cookTime / 200) * 100)}%`;
+        if (progFill.style.width !== width) progFill.style.width = width;
       }
     } else {
       this.lastFurnaceSig = '';

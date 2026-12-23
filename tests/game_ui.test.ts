@@ -89,6 +89,16 @@ describe('UI helpers', () => {
     expect(clampTooltipPosition(0, 0, 30, 18, 100, 80)).toEqual({ left: 14, top: 4 });
   });
 
+  it('clears stale tooltip content when the tooltip is hidden', () => {
+    const tooltipEl = { innerHTML: 'Previous item', style: { display: 'block' } } as unknown as HTMLElement;
+    const ui = Object.assign(Object.create(UIManager.prototype) as UIManager, { tooltipEl });
+
+    (ui as unknown as { updateTooltip: (item: null) => void }).updateTooltip(null);
+
+    expect(tooltipEl.style.display).toBe('none');
+    expect(tooltipEl.innerHTML).toBe('');
+  });
+
   it('limits craft-all plans to one result stack', () => {
     expect(getRecipeCraftLimit(1, 1, 64)).toBe(1);
     expect(getRecipeCraftLimit(16, 1, 64)).toBe(16);
@@ -351,5 +361,104 @@ describe('block targeting HUD', () => {
     ui.updateHUD(player as never, false, 1);
 
     expect(hudEl.innerHTML).not.toContain('class="target-feedback"');
+  });
+});
+
+describe('HUD updates', () => {
+  it('does not rewrite an unchanged item-label opacity', () => {
+    let opacity = '';
+    const setOpacity = vi.fn((value: string) => {
+      opacity = value;
+    });
+    const labelStyle = Object.defineProperty({}, 'opacity', {
+      get: () => opacity,
+      set: setOpacity,
+    });
+    const hudEl = {
+      style: { display: 'block' },
+      innerHTML: '',
+      querySelector: vi.fn(() => ({ style: labelStyle })),
+    } as unknown as HTMLElement;
+    const ui = Object.create(UIManager.prototype) as unknown as UIManager;
+    Object.assign(ui, {
+      actionLabelText: '',
+      actionLabelUntil: 0,
+      chatMessages: [],
+      hudEl,
+      lastHudHtml: '',
+      lastOverlayBackground: '',
+      mode: 'playing',
+      overlayEl: { style: { background: '' } },
+      renderChatHistory: vi.fn(),
+    });
+    const player = {
+      hurtTimer: 0,
+      eyesInLava: false,
+      eyesInWater: false,
+      portalTimer: 0,
+      fireTicks: 0,
+      gamemode: 'creative',
+      inventory: [],
+      selectedHotbar: 0,
+      xpProgress: 0,
+    };
+
+    ui.updateHUD(player as never);
+    ui.updateHUD(player as never);
+
+    expect(setOpacity).toHaveBeenCalledOnce();
+  });
+
+  it('does not rewrite unchanged furnace progress styles', () => {
+    const setHeight = vi.fn();
+    const setWidth = vi.fn();
+    const flameFill = {
+      style: Object.defineProperty({}, 'height', { get: () => '30%', set: setHeight }),
+    } as HTMLElement;
+    const progressFill = {
+      style: Object.defineProperty({}, 'width', { get: () => '10%', set: setWidth }),
+    } as HTMLElement;
+    const modalEl = {
+      querySelector: (selector: string) => selector === '.flame-fill' ? flameFill : progressFill,
+    } as unknown as HTMLElement;
+    const hudEl = {
+      style: { display: 'block' },
+      innerHTML: '',
+      querySelector: vi.fn(() => null),
+    } as unknown as HTMLElement;
+    const furnace = { input: null, fuel: null, output: null, burnMax: 100, burnTime: 30, cookTime: 20 };
+    const ui = Object.create(UIManager.prototype) as unknown as UIManager;
+    Object.assign(ui, {
+      actionLabelText: '',
+      actionLabelUntil: 0,
+      activeFurnace: furnace,
+      chatMessages: [],
+      hudEl,
+      lastFurnaceSig: '0:0|0:0|0:0',
+      lastHudHtml: '',
+      lastOverlayBackground: '',
+      modalEl,
+      mode: 'furnace',
+      overlayEl: { style: { background: '' } },
+      renderChatHistory: vi.fn(),
+      renderContainerScreen: vi.fn(),
+    });
+    const player = {
+      hurtTimer: 0,
+      eyesInLava: false,
+      eyesInWater: false,
+      portalTimer: 0,
+      fireTicks: 0,
+      gamemode: 'creative',
+      inventory: [],
+      selectedHotbar: 0,
+      xpProgress: 0,
+    };
+
+    ui.updateHUD(player as never);
+    ui.updateHUD(player as never);
+
+    expect(setHeight).not.toHaveBeenCalled();
+    expect(setWidth).not.toHaveBeenCalled();
   });
 });
