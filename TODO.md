@@ -1,6 +1,6 @@
 # TODO
 
-The following work was explicitly recorded as deferred in session notes dated 2026-12-22 and has now been reviewed against the current codebase.
+Outstanding work from session notes dated 2026-12-22 and the 2026-12-23 fidelity audit is listed below.
 
 ## Gameplay and world interactions
 
@@ -13,17 +13,6 @@ The following work was explicitly recorded as deferred in session notes dated 20
 - Keep `tpsCounter` behavior correct while paused.
 - Make `/clear` clear armor and accept the `minecraft:` prefix for `/give`.
 - Check replaceability before placing doors and beds.
-
-## UI, inventory, and audio
-
-- [x] Guard the `R`-key container action in `UIManager`.
-- [x] Fix furnace and crafting shift-click `quickTargets`.
-- [x] Validate furnace input items.
-- [x] Clamp tooltips and prevent stale tooltip content after rebuilds.
-- [x] Complete creative-inventory scrolling, right-click behavior, 1–9 number-key selection, and the survival tab.
-- [x] Add an SFX slider and persist options in `localStorage`.
-- [x] Reduce per-frame DOM updates.
-- [x] Improve `ItemIconRenderer` for non-cube shapes and distinct meat/dust silhouettes.
 
 ## Deferred systems
 
