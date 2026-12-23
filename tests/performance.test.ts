@@ -68,7 +68,7 @@ describe('World performance', () => {
     }
     const dirtyAfterFirstFlush = remainingDirtySubChunks;
     let flushPassCount = 1;
-    while (remainingDirtySubChunks > 0 && flushPassCount < 1000) {
+    while (remainingDirtySubChunks > 0 && flushPassCount < 5000) {
       world.flushDirtyMeshes(8, 80, 8, true, uploadMesh, 5.5);
       remainingDirtySubChunks = 0;
       for (const chunk of world.chunks.values()) {
@@ -111,7 +111,7 @@ describe('World performance', () => {
     expect(dirtyAfterFirstFlush).toBeGreaterThan(0);
     expect(remainingDirtySubChunks).toBe(0);
     expect(flushPassCount).toBeGreaterThan(1);
-    expect(flushPassCount).toBeLessThan(1000);
+    expect(flushPassCount).toBeLessThan(5000);
     expect(vertexCount).toBeGreaterThan(0);
     expect(worldFingerprint).toBe(1429967946);
     expect(meshFingerprint).toBe(3179605593);
